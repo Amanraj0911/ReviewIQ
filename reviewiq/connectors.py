@@ -72,7 +72,7 @@ def snapshot(get, repo, sha, query, warnings):
         candidates.append(node)
     candidates.sort(key=lambda f: (-len(words.intersection(terms(f["path"]))), f["path"]))
     if tree.get("truncated"):
-        warnings.append("GitHub returned a truncated base tree.")
+        warnings.append("GitHub returned a truncated proposed tree. Some paths were unavailable.")
     sources = {}
     for node in candidates[:30]:
         blob = node["sha"]
@@ -80,12 +80,16 @@ def snapshot(get, repo, sha, query, warnings):
             data = get("git/blobs/"+blob)
             return base64.b64decode(data["content"]).decode("utf8",errors="replace")
         sources[node["path"]] = cached_blob(repo+":"+blob, load)
-    warnings.append(f"Base snapshot includes {len(sources)} of {len(candidates)} eligible source files "
+    warnings.append(f"Partial proposed-code context includes {len(sources)} of {len(candidates)} visible eligible files "
                     "(up to 30 files of 60 KB each, ranked by path).")
     return sources
 
 
-def github_pr(client, number, use_context=True):
+class RepositoryMismatch(ValueError):
+    """A saved GitHub review belongs to a different repository."""
+
+
+def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     settings = configured()
     repo = settings["repo"]
     if not settings["jira"] or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or ".." in repo.split("/"):
@@ -100,6 +104,9 @@ def github_pr(client, number, use_context=True):
 
     endpoint = f"pulls/{number}"
     meta = get(endpoint)
+    repository_id = meta["base"]["repo"]["id"]
+    if expected_repository_id is not None and repository_id != expected_repository_id:
+        raise RepositoryMismatch("GitHub repository identity differs from the saved review.")
     if meta["changed_files"] > 40:
         raise ValueError("This local build accepts at most 40 changed files.")
     title, branch = meta["title"], meta["head"]["ref"]
@@ -120,10 +127,11 @@ def github_pr(client, number, use_context=True):
     if any(check[k]["sha"] != meta[k]["sha"] for k in ("base","head")):
         raise ValueError("The PR changed during import. Run the review again.")
     base = meta["base"]["sha"]
-    sources = snapshot(get, repo, base, title+" "+" ".join(f["path"] for f in files),
+    head = meta["head"]["sha"]
+    sources = snapshot(get, repo, head, title+" "+" ".join(f["path"] for f in files),
                        ticket["limitations"]) if use_context else {}
-    return PullRequest(repo=repo, number=number, title=title, branch=branch,
-                       target=meta["base"]["ref"], base=base, head=meta["head"]["sha"],
+    return PullRequest(repo=repo, repository_id=repository_id, number=number, title=title, branch=branch,
+                       target=meta["base"]["ref"], base=base, head=head,
                        files=files, sources=sources, **ticket)
 
 

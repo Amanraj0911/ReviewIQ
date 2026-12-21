@@ -1,0 +1,31 @@
+{
+  "repo": "acme/payments-api",
+  "number": 142,
+  "title": "Prevent duplicate payment processing",
+  "branch": "fix/PAY-1234-duplicates",
+  "target": "main",
+  "key": "PAY-1234",
+  "summary": "Prevent duplicate payment processing",
+  "description": "Customers can submit the same order more than once. Block duplicate charges while keeping the retry flow available.",
+  "criteria": [
+    "Reject duplicate successful payments",
+    "Allow failed payments to be retried",
+    "Leave successful transactions unchanged"
+  ],
+  "files": [
+    {
+      "path": "src/Payments/PaymentService.cs",
+      "patch": "@@ -37,6 +37,11 @@ public class PaymentService\n public async Task<Result> Process(Payment order)\n {\n     var existing = await store.Find(order.Id);\n+    if (existing != null)\n+    {\n+        return Result.Duplicate();\n+    }\n+\n     await gateway.Charge(order);\n     return Result.Success();\n }"
+    },
+    {
+      "path": "tests/PaymentServiceTests.cs",
+      "patch": "@@ -18,2 +18,11 @@ public class PaymentServiceTests\n+    [Fact]\n+    public async Task RejectsSuccessfulDuplicate()\n+    {\n+        store.Seed(\"A1\", Status.Success);\n+        var result = await service.Process(new Payment(\"A1\"));\n+        Assert.True(result.IsDuplicate);\n+        Assert.Equal(0, gateway.Charges);\n+    }\n+\n     [Fact]\n     public async Task CanPayNewOrder()"
+    }
+  ],
+  "sources": {
+    "src/Payments/RetryPolicy.cs": "public static class RetryPolicy\n{\n    public static bool CanRetry(Payment payment)\n    {\n        return payment.Status == Status.Failed;\n    }\n}",
+    "src/Payments/PaymentStore.cs": "public class PaymentStore\n{\n    // Find returns successful and failed payments alike.\n    public Task<Payment?> Find(string id)\n        => db.Payments.SingleOrDefaultAsync(p => p.Id == id);\n}",
+    "src/Payments/Status.cs": "public enum Status\n{\n    Pending, Success, Failed\n}",
+    "src/Invoices/Invoice.cs": "public record Invoice(string Number, decimal Total);"
+  }
+}

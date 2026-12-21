@@ -1,0 +1,103 @@
+import json
+
+import httpx
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import store
+from .connectors import configured
+from .domain import ReviewRequest
+from .engine import ROOT, review, sample
+
+load_dotenv(ROOT/".env")
+app = FastAPI(title="ReviewIQ", version="0.1.0", docs_url=None, redoc_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost","127.0.0.1","testserver"])
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if origin and origin != f"{request.url.scheme}://{request.headers['host']}":
+        return JSONResponse({"detail":"Cross-origin requests are disabled."}, status_code=403)
+    if request.method == "POST":
+        if request.headers.get("content-type","").split(";")[0] != "application/json":
+            return JSONResponse({"detail":"Send JSON."}, status_code=415)
+        if len(await request.body()) > 3_000_000:
+            return JSONResponse({"detail":"Maximum request size is 3 MB."}, status_code=413)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def input_error(request, error):
+    e = error.errors()[0]
+    msg = ".".join(map(str,e["loc"]))+" – "+e["msg"]
+    return JSONResponse({"detail":msg}, status_code=422)
+
+
+@app.get("/api/config")
+def config():
+    return configured()
+
+
+@app.get("/api/example")
+def example():
+    return sample()
+
+
+@app.get("/api/reviews")
+def history():
+    return list(store.recent())
+
+
+@app.get("/api/reviews/{key}")
+def previous(key: str):
+    return store.lookup(key) or missing()
+
+
+def missing():
+    raise HTTPException(404, "Review not found.")
+
+
+@app.get("/api/demo")
+def preview():
+    return review(ReviewRequest(), None)
+
+
+@app.post("/api/reviews")
+def run(req: ReviewRequest):
+    try:
+        if req.use_ai or req.source == "github":
+            with httpx.Client(timeout=45, follow_redirects=False) as client:
+                report = review(req, client)
+        else:
+            report = review(req, None)
+        store.remember(report)
+        return report
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(502, f"{e.request.url.host} returned HTTP {e.response.status_code}. Check access and quotas.")
+    except httpx.HTTPError:
+        raise HTTPException(502, "Connection failed. Check the network and API configuration.")
+    except (KeyError, IndexError, TypeError, ValidationError, json.JSONDecodeError):
+        raise HTTPException(422, "Unexpected or incomplete provider data. Check the ticket, PR size and model output.")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except (OSError, ImportError, RuntimeError):
+        raise HTTPException(500, "Check the local database and embedding model configuration.")
+
+
+@app.get("/")
+def home():
+    return FileResponse(ROOT/"web/index.html")
+
+
+app.mount("/assets", StaticFiles(directory=ROOT/"web"))

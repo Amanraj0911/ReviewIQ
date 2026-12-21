@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc"><title>ReviewIQ · Code review</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5946e8"/><path d="m8 13 10-5 10 5-10 5z" fill="white"/><path d="m8 19 10 5 10-5M8 24l10 5 10-5" stroke="white" stroke-width="2.1" stroke-linejoin="round" opacity=".86"/></svg>Review<span>IQ</span></div>
+  <nav><button data-act="workspace" class="active">Workspace</button><button data-act="history">History</button></nav>
+  <button data-act="connect" id="config" class="flat"></button>
+  <button data-act="new" class="primary" id="new"></button>
+</div></header>
+<main class="wrap" id="main"><p role="status">Loading review…</p></main>
+<dialog id="dialog" aria-labelledby="dialogtitle"></dialog>
+<div role="status" id="status" hidden></div>
+<script src="/assets/icons.js"></script>
+<script src="/assets/app.js"></script>
+</body></html>

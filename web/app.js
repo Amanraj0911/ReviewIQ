@@ -68,16 +68,17 @@ function draw(r){
   const met=r.checks.filter(c=>c.status==="met").length;
   const gaps=r.findings.length, unknown=r.checks.length-met-gaps;
   const sample=["demo","fixed"].includes(r.source);
-  const status=gaps?gaps+" requirement gap"+(gaps>1?"s":""):unknown?"Manual review needed":"All requirements matched";
+  const status=gaps?gaps+" requirement gap"+(gaps>1?"s":""):unknown?"Manual review needed":"No gap identified in supplied checks";
   const explain=gaps?(gaps===1?r.findings[0].title:"Open the highlighted lines to review each finding."):unknown?"Some requirements lack evidence.":"Review the cited lines before merging.";
-  const stats=[["Requirements",met+" / "+r.checks.length],["Files changed",r.files.length],["Sources retrieved",r.context.length]];
+  const stats=[["Assessed as met",met+" / "+r.checks.length],["Files changed",r.files.length],["Sources retrieved",r.context.length]];
   const glyph={met:"CircleCheck",gap:"CircleX",unknown:"CircleHelp"};
   const sources=r.context.map(s=>btn("source:"+s.id,icon("FileCode2")+`<span>${e(filename(s.path))}</span><small>L${s.start}–${s.end}</small>`+icon("ChevronRight",14),"context")).join("");
   main.innerHTML=`<div class="breadcrumb row">${icon("FolderGit2",17)}<b>${e(r.repo)}</b>${icon("ChevronRight",14)}Pull requests ${icon("ChevronRight",14)} #${r.number} ${pill(sample?(r.source==="fixed"?"Fixed sample":"Sample PR"):r.source==="github"?"GitHub":"Imported","purple")}</div>
     <div class="spread hero"><div><h1>${e(r.title)} <span>#${r.number}</span></h1>
     <div class="row dim meta">${icon("GitBranch",15)}<span class="branch">${e(r.branch)}</span>${icon("ArrowRight",14)}<span class="branch">${e(r.target)}</span><i class="dot"></i>${e(r.engine)}<i class="dot"></i>${r.retrieval==="Off"?"Diff only":e(r.retrieval)+" retrieval"}</div></div>
-    <div class="row">${btn("export",icon("Download")+" Export")}${sample?btn("switch",icon(r.source==="fixed"?"RotateCcw":"Play")+(r.source==="fixed"?"Review original":"Test the fix"),"primary"):r.source==="github"?btn("rerun",icon("RefreshCw")+" Review again","primary"):btn("new",icon("Plus")+" Import","primary")}</div></div>
+    <div class="row">${btn("export",icon("Download")+" Export")}${sample?btn("switch",icon(r.source==="fixed"?"RotateCcw":"Play")+(r.source==="fixed"?"Review original":"Test the fix"),"primary"):r.source==="github"&&r.repository_id?btn("rerun",icon("RefreshCw")+" Review latest revision","primary"):btn("new",icon("Plus")+" Import","primary")}</div></div>
     ${r.warnings.map(note).join("")}
+    ${r.source==="github"?note(r.repository_id?"Review latest revision fetches current PR and ticket data. History opens the saved report.":"This older report has no stored GitHub repository ID. Start a new import to review the latest revision."):""}
     <div class="spread card summary"><div class="result"><div class="mark ${gaps?"bad":unknown?"":"good"}">${icon(gaps?"CircleAlert":unknown?"CircleHelp":"CircleCheck",24)}</div><div><h2>${status}</h2><p>${e(explain)}</p></div></div>
     <div class="stats">${stats.map(([label,count])=>`<div class="stat"><b>${count}</b><small>${label}</small></div>`).join("")}</div></div>
     <div class="grid"><section><div class="spread section"><h2 class="row">${icon("CodeXml",19)} Changed files <span class="count">${r.files.length}</span></h2>
@@ -85,11 +86,11 @@ function draw(r){
     <aside><section class="card side"><h2 class="row">${icon("ListChecks",19)} Jira requirements</h2>
     <button data-act="ticket" class="link ticket"><svg width="16" height="16" viewBox="0 0 16 16"><path fill="#276bdf" d="M8 0 16 8 8 16 0 8z"/><path fill="#fff" d="m8 5 3 3-3 3-3-3z"/></svg>${e(r.key)} ${icon("ArrowUpRight",14)}</button>
     <h3>${e(r.summary)}</h3>
-    <div class="rule"></div><div class="spread mini"><span>Acceptance criteria</span><span>${met} of ${r.checks.length} met</span></div>
+    <div class="rule"></div><div class="spread mini"><span>Supplied checks</span><span>${met} of ${r.checks.length} assessed as met</span></div>
     <div class="segments">${r.checks.map(c=>`<div class="${c.status}"></div>`).join("")}</div>
     ${r.checks.map(c=>btn("check:"+c.criterion,icon(glyph[c.status],17)+e(c.label),"check "+c.status)).join("")}</section>
     <section class="card side"><h2 class="row">${icon("Layers",18)} Repository context <span class="count">${r.context.length}</span></h2>
-    <p class="tip">${r.retrieval==="Off"?"Retrieval was disabled.":`${e(r.retrieval)} search across ${r.indexed} source files.`}</p>
+    <p class="tip">${r.retrieval==="Off"?"Retrieval was disabled.":`${e(r.retrieval)} selected ${r.context.length} excerpts from ${r.indexed} supplied source files. Coverage is limited to the retrieved excerpts and diff.`}</p>
     ${sources}${sample?`<div class="rule"></div>`+btn("toggle",icon("Workflow")+(r.retrieval==="Off"?"Review with context":"Compare without context"),"link"):""}</section>
     <p class="tip">${r.engine==="Sample rules"?"This sample uses local payment rules. No AI request was made.":r.engine==="Evidence only"?"Evidence only. No model was called.":"Line references are checked automatically. Verify the reasoning before you act."}</p>
     ${r.head?`<small>Base ${e(r.base.slice(0,8))} · Head ${e(r.head.slice(0,8))}</small>`:""}</aside></div>`;
@@ -97,7 +98,7 @@ function draw(r){
 }
 
 
-async function run(input){
+async function run(input, endpoint="reviews"){
   if(busy)return;
   busy=true;
   const submit=$("#start");
@@ -107,13 +108,13 @@ async function run(input){
     if(offline){
       report=offline[input.source+(input.use_context?"":"Off")];
       past.unshift(report);
-    }else report=await api("reviews",input);
+    }else report=await api(endpoint,input);
     modal.close();
     draw(report);
     window.scrollTo(0,0);
     message(offline?"Sample report loaded":"Review saved locally");
   }catch(err){
-    if($("#error"))$("#error").innerHTML=note(err.message);
+    if(modal.open && $("#error"))$("#error").innerHTML=note(err.message);
     else popup("Review could not run",note(err.message));
   }finally{
     busy=false;
@@ -192,24 +193,31 @@ async function action(button){
     files.forEach(x=>x.open=expand);
     button.textContent=expand?"Collapse all":"Expand all";
   }
-  if(["switch","toggle","rerun"].includes(a)){
+  if(a==="rerun"){
+    if(r.engine==="Gemini"&&!confirm("Send the latest PR, current ticket and retrieved code to Gemini?"))return;
+    return run({}, "reviews/"+encodeURIComponent(r.id)+"/latest");
+  }
+  if(["switch","toggle"].includes(a)){
     const input={source:a==="switch"?(r.source==="fixed"?"demo":"fixed"):r.source,number:r.number,
       use_context:a==="toggle"?r.retrieval==="Off":r.retrieval!=="Off",use_ai:r.engine==="Gemini"};
     if(input.use_ai&&!confirm("Send this review to Gemini again?"))return;
+    const label=button.innerHTML;
     button.textContent="Reviewing…";
-    try{await run(input)}finally{if(button.isConnected)draw(r)}
+    try{await run(input)}finally{if(button.isConnected)button.innerHTML=label}
   }
   if(a==="ticket")popup(r.key,`<h3>${e(r.summary)}</h3><p>${e(r.description)}</p><ol>${r.criteria.map(c=>`<li>${e(c)}</li>`).join("")}</ol>`);
   if(a==="source"){
     const s=r.context.find(x=>x.id===id);
     const lines=r.checks.filter(c=>c.evidence===id).map(c=>c.source_line);
-    popup(filename(s.path),`<p>${e(s.path)} · Base revision</p><pre>${s.text.split("\n").map((l,i)=>{
+    const revision=s.revision || (s.side==="head"?r.head:r.base);
+    const origin=s.side==="head"?"Proposed revision":"Historical base context";
+    popup(filename(s.path),`<p>${e(s.path)} · ${origin}${revision?" · "+e(revision):""}</p><pre>${s.text.split("\n").map((l,i)=>{
       const num=i+s.start,line=String(num).padStart(3)+"  "+e(l);
       return lines.includes(num)?`<mark>${line}</mark>`:line;
     }).join("\n")}</pre>`+(lines.length?"<small>Highlighted lines are cited in the review.</small>":""));
   }
   const c=r.checks[Number(id)-1];
-  if(a==="check")popup("Acceptance criterion "+id,`<h3>${e(c.label)}</h3>${pill({gap:"Gap",met:"Met",unknown:"Unverified"}[c.status],c.status==="met"?"good":c.status==="gap"?"bad":"")}<p>${e(c.reason)}</p>`+
+  if(a==="check")popup("Acceptance criterion "+id,`<h3>${e(c.label)}</h3>${pill({gap:"Potential gap",met:"Assessed as met",unknown:"Unverified"}[c.status],c.status==="met"?"good":c.status==="gap"?"bad":"")}<p>${e(c.reason)}</p>`+
     (c.path?btn("line:"+id,e(filename(c.path))+":"+c.line+" "+icon("ArrowRight"),"link"):""));
   if(a==="line"){
     modal.close();

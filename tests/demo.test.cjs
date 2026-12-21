@@ -20,10 +20,12 @@ const click = act=>vm.runInContext('action({dataset:{act:'+JSON.stringify(act)+'
   assert.match(els["#main"].innerHTML,/1 requirement gap/);
   await click("source:S3");
   assert.match(els["#dialog"].innerHTML,/<mark>.*Status.Failed/);
+  assert.match(els["#dialog"].innerHTML,/Historical base context/);
   await click("suggest:2");
   assert.match(els["#dialog"].innerHTML,/CanRetry/);
   await click("switch");
-  assert.match(els["#main"].innerHTML,/All requirements matched/);
+  assert.match(els["#main"].innerHTML,/No gap identified in supplied checks/);
+  assert.match(els["#main"].innerHTML,/Coverage is limited/);
   await click("toggle");
   assert.match(els["#main"].innerHTML,/Manual review needed/);
   await click("history");

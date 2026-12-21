@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import store
-from .connectors import configured
+from .connectors import RepositoryMismatch, configured
 from .domain import ReviewRequest
 from .engine import ROOT, review, sample
 
@@ -75,10 +75,26 @@ def preview():
 
 @app.post("/api/reviews")
 def run(req: ReviewRequest):
+    return run_and_save(req)
+
+
+@app.post("/api/reviews/{key}/latest")
+def review_latest(key: str):
+    saved = previous(key)
+    if saved["source"] != "github" or not saved.get("repository_id"):
+        raise HTTPException(409, "This report has no verified GitHub repository identity. Start a new import.")
+    if saved["repo"].casefold() != configured()["repo"].casefold():
+        raise HTTPException(409, "The configured GitHub repository differs from this saved review.")
+    req = ReviewRequest(source="github", number=saved["number"], use_ai=saved["engine"] == "Gemini",
+                        use_context=saved["retrieval"] != "Off")
+    return run_and_save(req, expected_repository_id=saved["repository_id"])
+
+
+def run_and_save(req, *, expected_repository_id=None):
     try:
         if req.use_ai or req.source == "github":
             with httpx.Client(timeout=45, follow_redirects=False) as client:
-                report = review(req, client)
+                report = review(req, client, expected_repository_id=expected_repository_id)
         else:
             report = review(req, None)
         store.remember(report)
@@ -89,6 +105,8 @@ def run(req: ReviewRequest):
         raise HTTPException(502, "Connection failed. Check the network and API configuration.")
     except (KeyError, IndexError, TypeError, ValidationError, json.JSONDecodeError):
         raise HTTPException(422, "Unexpected or incomplete provider data. Check the ticket, PR size and model output.")
+    except RepositoryMismatch as e:
+        raise HTTPException(409, str(e))
     except ValueError as e:
         raise HTTPException(422, str(e))
     except (OSError, ImportError, RuntimeError):

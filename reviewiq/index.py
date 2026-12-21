@@ -13,14 +13,28 @@ def terms(text):
 
 def windows(sources):
     for path, body in sorted(sources.items()):
-        lines = body.splitlines()
-        for start in range(0, len(lines), 36):
-            chunk = lines[start:start+48]
+        lines = source_lines(body)
+        start = 0
+        while start < len(lines):
+            end = start
+            size = 0
+            while end < min(start + 48, len(lines)):
+                size += len(lines[end]) + int(end > start)
+                if size > 3500:
+                    break
+                end += 1
+            chunk = lines[start:end]
             if chunk and any(line.strip() for line in chunk):
-                text = "\n".join(chunk)[:3500]
-                yield dict(path=path, start=start+1, end=start+len(text.splitlines()), text=text)
-            if start+48 >= len(lines):
+                yield dict(path=path, start=start+1, end=end, text="\n".join(chunk))
+            if end == len(lines):
                 break
+            # Overlap full windows. At a character boundary continue with
+            # the next complete line, skipping a single oversized line.
+            start = end - 12 if end - start == 48 else max(start + 1, end)
+
+
+def source_lines(body):
+    return body.replace("\r\n", "\n").removesuffix("\n").split("\n")
 
 
 @lru_cache(maxsize=1)
@@ -29,7 +43,7 @@ def local_model(directory):
     return SentenceTransformer(directory, local_files_only=True, trust_remote_code=False)
 
 
-def retrieve(pr, limit=5):
+def retrieve(pr, limit=5, *, side="base"):
     docs = list(windows(pr.sources))
     if not docs:
         return []
@@ -59,4 +73,6 @@ def retrieve(pr, limit=5):
                     combined[i] += 1/(60+rank)
         scores = combined
     best = sorted(range(len(docs)), key=scores.__getitem__, reverse=True)
-    return [dict(**docs[i], id=f"S{rank+1}") for rank, i in enumerate(best[:limit]) if scores[i] > 0]
+    revision = pr.head if side == "head" else pr.base
+    return [dict(**docs[i], id=f"S{rank+1}", side=side, revision=revision or None)
+            for rank, i in enumerate(best[:limit]) if scores[i] > 0]

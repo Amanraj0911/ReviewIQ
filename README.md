@@ -56,12 +56,82 @@ notepad .env
 | JIRA_SITE | Tenant hostname such as example.atlassian.net without a scheme or slash |
 | JIRA_EMAIL, JIRA_TOKEN | Email and API token for a Jira Cloud account with issue read access using basic authentication |
 | JIRA_CRITERIA_FIELD | Optional customfield_12345 containing plain text or an Atlassian document with one criterion per line |
-| GEMINI_API_KEY, GEMINI_MODEL | A key and model ID available to your account that support generateContent with JSON responses. Use the model ID without the models/ prefix. |
+| GEMINI_API_KEY, GEMINI_MODEL | A key and model ID available to your account that support structured JSON output on generateContent. Use the model ID without the models/ prefix. |
 | EMBEDDING_MODEL_DIR | Optional local Sentence Transformers model directory. Leave empty for local BM25 search. |
+| REVIEWIQ_DIAGNOSTICS | Optional. Set to `1` to include validation diagnostics in new Gemini reports. Omit it or use `0` to disable capture. |
 
 Restart the server after editing settings. **Connections** checks for setting presence only. **New review → Import from GitHub and Jira Cloud** accepts a PR number. Put a single uppercase Jira key such as PAY-1234 in the branch or PR title. Use a configured criteria field or end the Jira description with an Acceptance Criteria heading and one item per line. Missing criteria fall back to a single summary check with a visible warning.
 
 The Gemini checkbox is off by default. Turning it on sends the ticket, changed code and retrieved excerpts to Google. API usage may incur charges. Keep tokens in .env, out of Git, screenshots, prompts and pasted examples. The app never posts a review or updates Jira. Keep it bound to loopback. There is no multi-user authentication.
+
+## Dependency-aware retrieval
+
+With repository context enabled, ReviewIQ selects up to five excerpts. It uses the existing BM25 index, the Jira description, summary and individual criteria, changed paths, both sides of modified statements, surrounding lines and function names from hunk headers. On GitHub imports, proposed source around edited lines gets first priority. Removed calls can lead to a helper definition even when the proposed code no longer mentions it. Calls to the edited method can lead to its consumers.
+
+ReviewIQ avoids overlapping ranges and limits each likely test file to one excerpt. Missing changed files and incomplete coverage produce warnings. A symbol match is a heuristic. Names can coincide across unrelated modules, and the available files may omit a dependency. A cited quotation still has to pass the separate evidence checks.
+
+For the [offline comparison at the same pinned head](docs/architecture.md#phase-2d-offline-evaluation), implementation file recall at five excerpts improved from 0/3 to 3/3. The subsequent live review retrieved all three files. Gemini quoted visible text at different coordinates on all four assessments, motivating backend-resolved references.
+
+## Gemini response contract
+
+New reviews use `review-v4` with JSON Schema in `generationConfig.responseJsonSchema` and `responseMimeType` set to `application/json`. The model returns one object per criterion in order. Each requires a one-based integer `criterion`, a `status`, a nonblank `reason` of 1–700 characters and an `evidence` array. Omit unused optional fields. JSON null is invalid.
+
+| Verdict | Evidence and findings |
+| --- | --- |
+| `met` | Cite positive support in proposed code. Omit the finding. |
+| `gap` | Cite a conflict in proposed code. Provide an actionable finding when possible. |
+| `unknown` | Explain what is missing, send an empty array and omit the finding. |
+
+Before calling Gemini, ReviewIQ assigns a case-sensitive E identifier to every eligible line. The prompt places each ID beside the code. A diff marker indicates an addition (`+`), unchanged context (`=`) or deletion (`-`). Excerpts identify the head or base side. Hunk headers, blank lines and lines longer than 3,500 characters cannot be cited.
+
+For met or gap, return one to five distinct IDs as strings. Copy only the ID without a diff marker. At least one reference must resolve to proposed code. Deleted rows and historical excerpts can supplement that evidence. An unknown ID, a historical-only set or a missing source leaves the requirement unverified. A gap can independently request inline placement with an added-line ID. The backend resolves the coordinates and complete quotations from the review inputs.
+
+A synthetic single-criterion response illustrates the format. Each real request has its own IDs.
+
+~~~json
+[
+  {
+    "criterion": 1,
+    "status": "gap",
+    "reason": "The early exit bypasses the eligibility check for every entry.",
+    "evidence": ["E8RjX61p5oWs", "EB0MkZCtgE3k", "E7D8x6NYnATs"],
+    "finding": {
+      "title": "Restore the eligibility check",
+      "anchor": "EB0MkZCtgE3k"
+    }
+  }
+]
+~~~
+
+Open a Jira requirement to see its reason, resolved evidence IDs, complete source quotations, side, revision when known and links to the corresponding diff or repository lines. A supported gap appears inline only when its finding names a valid added line. Otherwise it appears as a summary above the files. **Verified references establish what the supplied code says. A reviewer still needs to check the reasoning.** A test in an excerpt may never have run. Older assessments may have only a saved location. See the [contract and sanitized baseline](docs/architecture.md#structured-gemini-assessments).
+
+The Gemini catalog allows at most 4,096 input rows across diffs and excerpts, including headers and blank lines. Larger reviews stop before generation. Split an oversized change into smaller reviews. The five-excerpt retrieval limit is unchanged. The [offline prompt comparison](docs/architecture.md#phase-2e-offline-comparison) reports UTF-8 sizes only.
+
+Gemini's structured output guides the response shape. ReviewIQ independently checks types, lengths, duplicate IDs, changed lines and evidence. A missing reason still rejects that entry. If Gemini refuses the structured request, ReviewIQ reports the failure and stops without retrying in plain JSON mode. Check the configured model's structured output support and request size. Existing history retains its original results and recorded prompt version.
+
+Google documents the [generateContent REST fields](https://aistudio.google.com/api-reference/generate-content), [supported JSON Schema features and limits](https://aistudio.google.com/docs/structured-output), and [Gemini 3.5 Flash-Lite capabilities](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite).
+
+## Investigate a Gemini review
+
+1. Stop the server. In the project directory, enable diagnostics for one PowerShell session and start the existing environment.
+
+   ~~~powershell
+   $env:REVIEWIQ_DIAGNOSTICS = "1"
+   .\.venv\Scripts\python.exe -m uvicorn reviewiq.app:app --host 127.0.0.1 --port 8787
+   ~~~
+
+2. Refresh the dashboard and open **Connections**. Check that local Gemini diagnostics are enabled and verify the configured repository. To use BM25, leave `EMBEDDING_MODEL_DIR` unset or empty.
+3. Open **New review**, select **Import from GitHub and Jira Cloud**, enter the PR number and enable repository context. Select Gemini only if you have permission to send the data. Choose **Run review**. An existing GitHub report with a verified repository ID and both options enabled also supports **Review latest revision**. This fetches current inputs and calls Gemini again.
+4. Expand **Review diagnostics**. Check for `review-v4` and the unique evidence line count and compare the model, head SHA, criteria, retrieval mode and excerpts with the earlier report. Compare accepted, rejected, missing and model-reported unknown counts. Under **Repository retrieval**, check for `dependency-aware-v1`. Open S1–S5 where available to compare each excerpt with its selection reasons. Inspect each requirement and follow every quotation. Check whether the proposed control flow supports the explanation. Review summary placement codes separately from evidence rejections.
+5. Stop the server with Ctrl+C, set `$env:REVIEWIQ_DIAGNOSTICS = "0"`, and restart. For a persistent change, edit the setting in your local `.env` and restart in a shell without an overriding process setting.
+
+**Reading the counts.** Received counts entries in the model's array. Accepted counts final supported met and gap assessments. A valid explicit unknown is shown separately. Rejected counts failed entries, grouped by their first failure. A duplicate can also invalidate an earlier result. Missing lists criteria with no valid matching ID in the response. An invalid ID can therefore produce both an unassigned rejection and a missing criterion. Indices start at zero and criterion IDs at one.
+
+The report keeps details for the first 30 rejected entries and aggregate counts for all of them. Safe details include field names, JSON types and fixed error codes. Diagnostic data excludes provider headers, credentials, raw responses, prompts, source text, quotations and exception messages. The surrounding report and full JSON export still contain ticket and code data. Share only the `diagnostics` object for troubleshooting. Disabling capture leaves earlier reports readable. Older reports cannot acquire diagnostics retroactively.
+
+Retrieval diagnostics list source IDs, fixed selection reasons, candidate criterion IDs and the total source character count. They omit query text, symbol names, paths and code. A criterion ID there indicates a strong lexical match. New evidence failures include `INVALID_EVIDENCE_ID`, `DUPLICATE_EVIDENCE_ID`, `SOURCE_UNAVAILABLE`, `REVISION_MISMATCH` and `HISTORICAL_ONLY`. Finding placement failures appear separately. For older `QUOTE_MISMATCH` reports, the panel may show `WHITESPACE_ONLY`, `DIFFERENT_LINE`, `PARTIAL_QUOTE` or `OTHER`. These categories explain rejection without saving the rejected quotation. They never correct a citation or change the verdict.
+
+Only completed Gemini reviews have a diagnostics panel when capture is enabled. A provider failure or malformed top-level response still returns an error before a report can be saved. See [validation stages](docs/architecture.md#local-review-diagnostics) for code meanings.
 
 ## How it works
 
@@ -70,7 +140,8 @@ The Gemini checkbox is off by default. Turning it on sends the ticket, changed c
 | reviewiq/app.py | FastAPI routes, local origin checks and provider error responses |
 | reviewiq/connectors.py | Read GitHub PR metadata, patches, Git trees and blobs. Flatten Jira documents and call Gemini when enabled. |
 | reviewiq/domain.py | Parse hunk counts and keep separate old and new line numbers |
-| reviewiq/index.py | Split files into 48-line windows with a 12-line overlap. Rank using BM25. Optionally combine local embedding and lexical rankings using reciprocal rank fusion. |
+| reviewiq/index.py | Build complete source windows and changed-line candidates. Combine BM25, optional local embeddings, dependency hints, criterion matches and diversity. |
+| reviewiq/evidence.py | Assign review-specific line IDs, validate excerpt provenance and prepare labeled source lines |
 | reviewiq/engine.py | Prepare the review prompt, handle the sample checks, validate findings and mark unsupported criteria unknown |
 | reviewiq/store.py | SQLite storage for the most recent 30 reports and up to 500 cached source blobs keyed by repository and blob SHA |
 | web/ | Browser dashboard built with plain JavaScript and CSS |
@@ -80,11 +151,11 @@ The default path needs no vector service. For optional hybrid retrieval, install
 ### Constraints to know
 
 - A live import compares base and head SHAs before and after reading the changed files. It rejects patchless or incomplete diffs, more than 40 changed files and more than 80,000 patch characters.
-- Live retrieval reads the pinned PR head and considers up to 30 supported source files of at most 60 KB each ranked by path overlap. It returns up to five matching excerpts. Sample and manual source files represent historical base context. Windows contain complete lines and are capped at 3,500 characters. Longer individual lines are skipped.
+- Live retrieval reads the pinned PR head and considers up to 30 supported source files of at most 60 KB each. Eligible changed paths come first, with ties ordered by path overlap and then path. It returns up to five non-overlapping excerpts. Sample and manual source files represent historical base context. Windows contain complete lines and are capped at 3,500 characters. Longer individual lines are skipped.
 - Open **History** to view the stored result. **Review latest revision** fetches the current PR and Jira ticket for that saved GitHub review, checks the configured repository name and its GitHub ID, and saves a new result. Reports created before repository IDs were stored support viewing and export. Historical replay would require a complete immutable input set.
-- A supported verdict must point to an added line. Cited text must match a complete retrieved line after trimming whitespace, and that line must match the original snapshot at its recorded location. Excerpts in exported reports include their side and revision when available. Checks without usable evidence become unknown. A supported verdict still needs human judgment. Removal-only changes need human review.
+- A proposed diff reference can point to an unchanged context row. A removal alone cannot establish the new behavior. If the proposed code is absent, inspect the change manually.
 - History, cached code and exported JSON contain plaintext. Close the app and remove the local .data directory to clear stored reviews and cached sources. Exported reports are separate.
-- This first slice uses synchronous requests, FastAPI, JavaScript and SQLite. Next milestones include a GitHub App webhook, durable background jobs, an incrementally updated pgvector index and an evaluation set. ASP.NET Core and Next.js are not part of this build.
+- The local prototype uses synchronous requests, FastAPI, JavaScript and SQLite. Phase 2 added opt-in diagnostics, structured Gemini assessments, verified line references, inline and summary findings, dependency-aware retrieval, a labeled benchmark and bounded provider retries. Planned Phase 3 work includes durable ingestion and revision-aware incremental indexing. The hosted stack is described in the [architecture](docs/architecture.md#planned-hosted-architecture).
 
 ## Tests
 
@@ -96,18 +167,63 @@ python make_demo.py
 node tests/demo.test.cjs
 ~~~
 
-The backend tests use simulated GitHub, Jira and Gemini responses and a temporary database. The Node test checks rendering and interactions with a minimal DOM substitute. It does not check visual layout. A real browser test is provided separately. With the app running and default sample settings, run it in another terminal.
+The backend suite includes offline benchmark, scoring and recovery tests. It uses simulated providers and temporary storage. The Node test checks rendering and interactions in a minimal DOM. To test both dashboard entry points in a browser, build the demo above and install the optional test tools in the active virtual environment.
 
 ~~~sh
 python -m pip install playwright
 python -m playwright install chromium
-python tests/browser_smoke.py
 ~~~
 
-For an honest benchmark, label test PRs before running the model, include clean changes and compare the same model with retrieval on and off. Count correct findings, false alarms, missed defects and unverified cases separately. Report sample size alongside any rate.
+For the browser tests, start a sample server in one PowerShell terminal with an unused loopback port and a fresh history directory.
+
+~~~powershell
+$env:PYTHON_DOTENV_DISABLED = '1'
+$env:REVIEWIQ_DATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+python -m uvicorn reviewiq.app:app --host 127.0.0.1 --port 8787
+~~~
+
+From another terminal in the project root with the virtual environment active, run both suites. Stop the sample server with Ctrl+C when finished.
+
+~~~powershell
+python tests/browser_smoke.py http://127.0.0.1:8787
+$sampleUri = [uri]::new((Resolve-Path ReviewIQ-Demo.html).Path).AbsoluteUri
+python tests/browser_smoke.py $sampleUri
+git diff --check develop
+~~~
 
 ## References
 
 The feature design was inspired by [CodeRubric](https://github.com/i-am-sushant/CodeRubric), [CodeCrow](https://github.com/rostilos/CodeCrow) and [AI Code Reviewer](https://github.com/AmelBecic/ai-code-reviewer). The implementation and sample data were written independently for this project. Icons are from Lucide under the notices in LICENSE-icons.txt.
 
 Provider documentation for [GitHub PRs](https://docs.github.com/en/rest/pulls/pulls), [Git trees](https://docs.github.com/en/rest/git/trees), [Jira Cloud issues](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) and [Gemini generation](https://ai.google.dev/api/generate-content).
+
+## Accuracy benchmark
+
+From the repository root, run the paired offline retrieval benchmark using the existing environment.
+
+~~~powershell
+.\.venv\Scripts\python.exe -B -m benchmark.run --mode offline --out benchmark-results
+~~~
+
+The 12 labeled C#, Python and JavaScript scenarios use the same proposed snapshots for both arms. Offline mode measures retrieval. Mock mode exercises validation with scripted abstentions. The recovered live comparison measured Gemini on all 12 scenarios under each strategy, with 20 labeled criteria per arm. In the dashboard, “BM25” and “Hybrid” describe the scoring mode within dependency-aware retrieval. The legacy BM25 strategy is available in the benchmark.
+
+| Live metric | Legacy BM25 | Dependency-aware-v1 |
+| --- | ---: | ---: |
+| Requirement accuracy | 85% | 75% |
+| Defect precision / recall | 80% / 100% | 50% / 100% |
+| F1 | 88.9% | 66.7% |
+| Retrieval recall at five | 14/14 | 14/14 |
+
+All 64 submitted evidence references identified catalog entries. Both arms still produced false findings. The [release benchmark](docs/phase-2-benchmark.md) gives denominators, recovery attempts, fingerprints and the offline rescoring command. The [benchmark guide](benchmark/README.md) describes the fixtures and how to run a separate evaluation.
+
+### Provider retry settings
+
+| Setting | Default | Accepted range |
+| --- | ---: | --- |
+| `REVIEWIQ_MAX_ATTEMPTS` | 3 | 1–6 attempts per operation, including the initial request |
+| `REVIEWIQ_MAX_DELAY` | 8 | 0–60 seconds per backoff |
+| `REVIEWIQ_TIMEOUT` | 45 | More than 0 and at most 300 seconds per operation |
+
+The dashboard reports the provider, upstream status when available and an action for authentication, permission, quota, rate-limit, request, timeout or server errors. Temporary failures use exponential backoff with jitter within both delay and time budgets. A Gemini timeout after possible delivery warrants checking usage before another generation. Configure a single attempt to disable automatic generation retries.
+
+The benchmark writes recoverable JSON checkpoints and pairs the arms on shared completed cases. The Phase 2 recovery is complete. Keep local observations and generated reports under the ignored `benchmark-results/` directory. Rescoring requires no provider access. A future live recovery requires a fresh authorized request budget. See the [checkpoint and recovery commands](benchmark/README.md#recover-a-failed-or-interrupted-live-run).

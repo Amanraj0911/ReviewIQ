@@ -1,0 +1,55 @@
+{
+  "provenance": "Observed live report, sanitized offline. Business labels supplied by reviewer.",
+  "repo": "ReviewIQ-Sandbox",
+  "pr": 1,
+  "ticket": "PAY-1",
+  "head": "743ac19e",
+  "prompt": "review-v4",
+  "retrieval": "dependency-aware-v1",
+  "model": "gemini-3.5-flash-lite",
+  "criteria": [
+    {
+      "criterion": 1,
+      "expected": "met",
+      "actual": "met"
+    },
+    {
+      "criterion": 2,
+      "expected": "met",
+      "actual": "gap"
+    },
+    {
+      "criterion": 3,
+      "expected": "gap",
+      "actual": "gap"
+    },
+    {
+      "criterion": 4,
+      "expected": "met",
+      "actual": "met"
+    }
+  ],
+  "received": 4,
+  "accepted": 4,
+  "rejected": 0,
+  "missing": 0,
+  "explicit_unknown": 0,
+  "catalog_size": 110,
+  "verified_references": 15,
+  "implementation_files_at_5": [
+    3,
+    3
+  ],
+  "counts": {
+    "tp": 1,
+    "fp": 1,
+    "fn": 0,
+    "tn": 2
+  },
+  "tokens": {
+    "input": 2789,
+    "output": 602,
+    "total": 3391
+  },
+  "interpretation": "The AC2 prohibition requires pending work to stay blocked. The model reported that block as a gap. AC3 correctly identified loss of retry eligibility."
+}

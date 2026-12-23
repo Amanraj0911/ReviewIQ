@@ -8,7 +8,8 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
-from reviewiq.app import app
+with patch("dotenv.load_dotenv", return_value=False):
+    from reviewiq.app import app
 from reviewiq.domain import Patch, ReviewRequest, parse_patch
 from reviewiq.engine import review, sample, validate
 from reviewiq.connectors import github_pr, plain
@@ -20,7 +21,8 @@ class LocalTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        env = patch.dict(os.environ, {"REVIEWIQ_DATA":temp.name,"EMBEDDING_MODEL_DIR":""})
+        env = patch.dict(os.environ, {"REVIEWIQ_DATA":temp.name,"EMBEDDING_MODEL_DIR":"",
+                                     "REVIEWIQ_DIAGNOSTICS":"0", "JIRA_CRITERIA_FIELD":""})
         env.start()
         self.addCleanup(env.stop)
         self.client = TestClient(app)
@@ -29,7 +31,7 @@ class LocalTests(unittest.TestCase):
     def test_demo(self):
         response = self.client.get("/api/demo").json()
         finding, = response["findings"]
-        self.assertEqual((finding["line"], finding["criterion"], finding["source_line"]), (40,2,5))
+        self.assertEqual((finding["line"], finding["criterion"], response["checks"][1]["evidence"][-1]["line"]), (40,2,5))
         self.assertEqual(len(response["context"]),3)
         self.assertEqual(self.client.get("/api/reviews").json(),[])
 
@@ -68,11 +70,14 @@ class LocalTests(unittest.TestCase):
 
     def test_validation(self):
         r = review(ReviewRequest(),None)
-        good = r["findings"][0]
-        for data in ([good,good],[dict(good,line=39)],[dict(good,quote="invented")],
-                     [dict(good,evidence="S999")],[dict(good,path="fake.cs")],
-                     [dict(good,criterion=95)],[dict(good,status="met",line=800)], [{}]):
-            checks,rejected = validate(sample(), r["files"], r["context"], data)
+        ref = {k:r["checks"][1]["evidence"][0][k] for k in ("id","line","quote")}
+        good = dict(criterion=2,status="gap",reason="Check guard",evidence=[ref])
+        for data in ([good,good],[dict(good,evidence=[dict(ref,line=39)])],
+                     [dict(good,evidence=[dict(ref,quote="invented")])],
+                     [dict(good,evidence=[dict(ref,id="S999")])],
+                     [dict(good,criterion=95)],[dict(good,status="met",path="fake.cs",line=800)], [{}]):
+            checks,findings,rejected = validate(sample(), r["files"], r["context"], data)
+            self.assertEqual(findings,[])
             self.assertGreater(rejected,0)
             self.assertTrue(all(c["status"]=="unknown" for c in checks))
 
@@ -93,14 +98,15 @@ class LocalTests(unittest.TestCase):
         self.assertTrue(all(len(d["text"]) <= 3500 for d in docs))
         self.assertTrue(all(prefix not in d["text"].split("\n") for d in docs))
         files = [parse_patch(p) for p in pr.files]
-        raw = dict(criterion=2, status="gap", title="Review retry", reason="Check guard",
-                   path=files[0]["path"], line=40, evidence="S1", quote=prefix)
-        doc = dict(id="S1", path=path, start=2, text=prefix)
-        checks, rejected = validate(pr, files, [doc], [raw])
+        raw = dict(criterion=2, status="gap", reason="Check guard",
+                   evidence=[dict(id="S1", line=2, quote=prefix)])
+        doc = dict(id="S1", path=path, start=2, end=2, text=prefix, side="head", revision=pr.head or None)
+        checks, _, rejected = validate(pr, files, [doc], [raw], expected_side="head")
         self.assertEqual((checks[1]["status"], rejected), ("unknown", 1))
         full = prefix+".CanRetry();"
-        checks, rejected = validate(pr, files, [dict(doc, text=full)], [dict(raw, quote=full)])
-        self.assertEqual((checks[1]["source_line"], rejected), (2, 0))
+        raw["evidence"][0]["quote"] = full
+        checks, _, rejected = validate(pr, files, [dict(doc, text=full)], [raw], expected_side="head")
+        self.assertEqual((checks[1]["evidence"][0]["line"], rejected), (2, 0))
 
     def test_demo_matrix_and_historical_sources(self):
         for source in ("demo", "fixed"):
@@ -127,7 +133,8 @@ class LocalTests(unittest.TestCase):
             self.assertEqual(self.client.get(route).status_code,200)
         self.assertEqual(self.client.get("/assets/../.env").status_code,404)
 
-    def external(self, changed=False, missing=False, repo="acme/demo", repo_id=17, head="old"):
+    def external(self, changed=False, missing=False, repo="acme/demo", repo_id=17, head="old",
+                 gemini_response=None):
         env = patch.dict(os.environ,dict(GITHUB_REPO=repo,GITHUB_TOKEN="gh-secret",
              JIRA_SITE="sample.atlassian.net",JIRA_EMAIL="test@example.org",JIRA_TOKEN="jira-secret",
              GEMINI_MODEL="example",GEMINI_API_KEY="gem-secret"))
@@ -149,8 +156,17 @@ class LocalTests(unittest.TestCase):
                 self.assertNotIn("Authorization",req.headers)
                 self.assertEqual(req.headers["x-goog-api-key"],"gem-secret")
                 self.assertIn("RetryPolicy.cs",req.content.decode())
-                answer = [dict(criterion=1,status="gap",title="No retry",reason="Guard rejects failed records",
-                               path="Payment.cs",line=1,evidence="S1",quote="return payment.Status == Status.Failed;")]
+                config = json.loads(req.content)["generationConfig"]
+                self.assertEqual(config["responseMimeType"], "application/json")
+                self.assertEqual(config["responseJsonSchema"]["maxItems"], 1)
+                if gemini_response is not None:
+                    return respond(gemini_response)
+                prompt = json.loads(req.content)["contents"][0]["parts"][0]["text"]
+                payload = json.loads(prompt.split("DATA\n",1)[1])
+                anchor = payload["diffs"][0]["lines"][1][1:].split(" ",1)[0]
+                ref = payload["source_excerpts"][0]["lines"][0].split(" ",1)[0]
+                answer = [dict(criterion=1,status="gap",reason="Guard rejects failed records",
+                               finding=dict(title="No retry",anchor=anchor), evidence=[ref])]
                 return respond({"candidates":[{"content":{"parts":[{"text":json.dumps(answer)}]}}]})
             self.assertEqual(req.url.host,"api.github.com")
             self.assertEqual(req.headers["Authorization"],"Bearer gh-secret")
@@ -178,13 +194,89 @@ class LocalTests(unittest.TestCase):
         client=self.external()
         for _ in range(2):
             r=review(ReviewRequest(source="github",number=3,use_ai=True),client)
-            self.assertEqual(r["findings"][0]["source_line"],1)
+            self.assertEqual(r["checks"][0]["evidence"][0]["line"],1)
+            self.assertNotIn("diagnostics",r)
             self.assertEqual((r["context"][0]["side"], r["context"][0]["revision"]), ("head", "old"))
             self.assertTrue(any("Partial proposed-code" in w for w in r["warnings"]))
             self.assertEqual(r["criteria"], ["Allow failed payments to be retried"])
             self.assertNotIn("gh-secret",json.dumps(r))
             self.assertEqual(r["indexed"],1)
         self.assertEqual(self.blob_calls,1)
+
+    def test_resolved_report_round_trip_without_catalog(self):
+        provider = self.external()
+        with patch.dict(os.environ, REVIEWIQ_DIAGNOSTICS="1"), patch("reviewiq.app.httpx.Client", return_value=provider):
+            report = self.client.post("/api/reviews", json={"source":"github","number":3,"use_ai":True}).json()
+        saved = self.client.get("/api/reviews/"+report["id"]).json()
+        self.assertEqual(saved,report)
+        self.assertEqual(saved["diagnostics"]["catalog_size"],2)
+        self.assertNotIn("catalog",saved)
+        evidence, = saved["checks"][0]["evidence"]
+        self.assertEqual(evidence["quote"],saved["context"][0]["text"])
+        self.assertEqual((evidence["repository_id"],evidence["side"],evidence["revision"]),(17,"head","old"))
+        finding, = saved["findings"]
+        self.assertEqual((finding["path"],finding["line"]),(saved["files"][0]["path"],1))
+        self.assertNotEqual(finding["anchor_id"],evidence["ref_id"])
+        for value in (finding["anchor_id"],evidence["ref_id"],evidence["quote"]):
+            self.assertNotIn(value,json.dumps(saved["diagnostics"]))
+
+    def test_diagnostics_saved_and_read_back_without_provider_data(self):
+        secret = "sensitive-provider-text"
+        answer = [dict(criterion=1, status="met", reason=secret,
+                       evidence=[dict(id=secret,line="1",quote=None),None], **{secret:secret})]
+        response = dict(candidates=[dict(finishReason="STOP", finishMessage=secret,
+                                        content={"parts":[{"text":json.dumps(answer)}]})],
+                        modelVersion=secret, usageMetadata={"promptTokenCount":42,"candidatesTokenCount":6,
+                                                          "totalTokenCount":48,secret:100})
+        provider = self.external(gemini_response=response)
+        with patch.dict(os.environ, REVIEWIQ_DIAGNOSTICS="1"), patch("reviewiq.app.httpx.Client", return_value=provider):
+            self.assertTrue(self.client.get("/api/config").json()["diagnostics"])
+            result = self.client.post("/api/reviews", json={"source":"github","number":3,"use_ai":True})
+        self.assertEqual(result.status_code, 200)
+        report = result.json()
+        self.assertFalse(self.client.get("/api/config").json()["diagnostics"])
+        self.assertEqual(self.client.get("/api/reviews/"+report["id"]).json(), report)
+        diag = report["diagnostics"]
+        self.assertEqual((diag["model"],diag["finish_reason"],diag["prompt_version"]), ("example","STOP","review-v4"))
+        self.assertEqual(diag["token_usage"],dict(promptTokenCount=42,candidatesTokenCount=6,totalTokenCount=48))
+        self.assertEqual((diag["received"],diag["accepted"],diag["rejected"]), (1,0,1))
+        self.assertEqual(diag["rejected_criteria"], [1])
+        self.assertEqual(diag["missing"], [])
+        detail, = diag["rejections"]
+        self.assertEqual((detail["field"],detail["received_type"]), ("id","object"))
+        self.assertEqual(detail["additional_errors"][0]["received_type"], "null")
+        for value in (secret,"gh-secret","jira-secret","gem-secret","Authorization","RetryPolicy.cs",
+                      "return payment","Review a pull request","Allow failed payments","input_value"):
+            self.assertNotIn(value, json.dumps(diag))
+        self.assertNotIn(secret, json.dumps(report))
+
+    def test_schema_rejection_stops_without_fallback_or_saved_report(self):
+        calls = []
+
+        def reject(req):
+            calls.append(json.loads(req.content)["generationConfig"])
+            return httpx.Response(400, json={"error":{"message":"private error with provider data"}})
+
+        with patch.dict(os.environ, GEMINI_MODEL="example", GEMINI_API_KEY="synthetic"), \
+                patch("reviewiq.app.httpx.Client", return_value=httpx.Client(transport=httpx.MockTransport(reject))):
+            result = self.client.post("/api/reviews", json={"source":"demo","use_ai":True})
+        self.assertEqual(result.status_code, 502)
+        self.assertIn("JSON Schema support", result.json()["detail"])
+        self.assertNotIn("private error", result.text)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("responseJsonSchema", calls[0])
+        self.assertEqual(self.client.get("/api/reviews").json(), [])
+
+    def test_no_metadata_and_no_diagnostics_for_non_ai(self):
+        provider = self.external()
+        with patch.dict(os.environ, REVIEWIQ_DIAGNOSTICS="1"):
+            for req in (ReviewRequest(), ReviewRequest(source="fixed"), ReviewRequest(source="manual",data=sample())):
+                self.assertNotIn("diagnostics",review(req,None))
+            report = review(ReviewRequest(source="github", number=3, use_ai=True),provider)
+        self.assertEqual(report["diagnostics"]["accepted"],1)
+        self.assertIsNone(report["diagnostics"]["finish_reason"])
+        self.assertEqual(report["diagnostics"]["token_usage"],{})
+        self.assertEqual(report["checks"][0]["evidence"][0]["line"],1)
 
     def test_latest_uses_saved_identity_and_preserves_report(self):
         def import_pr(repo, repo_id):

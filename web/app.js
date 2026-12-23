@@ -36,23 +36,49 @@ async function api(path,data){
 function selectNav(action){
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.act===action));
 }
+function references(check){
+  if(Array.isArray(check.evidence))return check.evidence;
+  // Older reports could store one trimmed excerpt quote or just an anchor.
+  const doc=current.context.find(s=>s.id===check.evidence);
+  return doc&&check.source_line?[{...doc,line:check.source_line,quote:check.quote,source_type:"repository"}]:[];
+}
+function evidencePanel(c,issue){
+  const refs=references(c), legacy=!Array.isArray(c.evidence);
+  const location=issue?.path?issue:c;
+  let html=legacy?note("Historical assessment. Earlier reviews could accept a location alone."):"";
+  if(location.path)html+=btn("line:"+c.criterion,(issue?"Inline finding":"Saved location")+" · "+e(filename(location.path))+":"+e(location.line)+" "+icon("ArrowRight"),"link");
+  if(issue?.placement==="summary")html+=note("Summary finding · No inline comment was placed."+(issue.placement_reason?" "+issue.placement_reason:""));
+  if(!refs.length)return html+"<p>No verified source quotations available.</p>";
+  html+="<h3>"+(legacy?"Saved citation":"Verified source references")+"</h3>";
+  html+=refs.map((ref,i)=>{
+    const repo=ref.source_type==="repository";
+    const origin=ref.side==="head"?"Proposed":ref.side==="base"?"Historical":"Side unavailable";
+    const kind={add:"Added",same:"Unchanged",del:"Deleted",excerpt:"Excerpt"}[ref.kind];
+    const label=ref.ref_id?e(ref.ref_id)+" · "+e(kind)+" · ":"";
+    const link=repo?"source:"+e(ref.id):"line:"+c.criterion+":"+i;
+    return `<section class="citation"><small>${label}${e(ref.id)} · ${repo?"Repository excerpt":"Diff"} · ${origin} · ${e(ref.revision||"Revision unavailable")}</small>
+      ${btn(link,e(ref.path)+":"+e(ref.line)+" "+icon("ArrowRight",14),"link")}<pre>${e(ref.quote)}</pre></section>`;
+  }).join("");
+  return html+"<p>Matching source references do not prove the reasoning is correct.</p>";
+}
 function finding(a){
+  const refs=references(current.checks[a.criterion-1]).filter(ref=>ref.source_type==="repository");
   return `<section class="finding">
-    <div class="row">${pill(a.severity,"bad")}<h3>${e(a.title)}</h3></div>
+    <div class="row">${pill(a.severity,"bad")}${pill(a.placement==="summary"?"Summary finding":"Inline finding")}<h3>${e(a.title)}</h3></div>
     <p>${e(a.reason)}</p>
     <div class="spread"><div class="row">
     ${btn("check:"+a.criterion,icon("ListChecks",15)+" "+e(current.key)+" · AC "+a.criterion,"link")}
-    ${a.evidence?btn("source:"+a.evidence,icon("FileCode2",15)+" "+e(filename(current.context.find(s=>s.id===a.evidence).path))+":"+a.source_line,"link"):""}
+    ${refs.map(ref=>btn("source:"+e(ref.id),icon("FileCode2",15)+" "+e(filename(ref.path))+":"+e(ref.line),"link")).join("")}
     </div>${a.suggestion?btn("suggest:"+a.criterion,"View fix "+icon("ArrowRight",15),"link"):""}</div>
     </section>`;
 }
 function diff(file,idx){
-  const issues=current.findings.filter(f=>f.path===file.path);
+  const issues=current.findings.filter(f=>f.placement!=="summary"&&f.path===file.path);
   const count=type=>file.rows.filter(r=>r.kind===type).length;
   const rows=file.rows.map(r=>{
     if(r.kind==="hunk")return `<div class="line hunk">${e(r.text)}</div>`;
     const found=issues.filter(f=>f.line===r.new);
-    return `<div class="line ${r.kind} ${found.length?"target":""}" ${r.new?`id="l-${idx}-${r.new}"`:""}><span>${r.old??""}</span><span>${r.new??""}</span><span>${r.kind==="add"?"+":r.kind==="del"?"−":""}</span><div>${code(r.text)}</div></div>${found.map(finding).join("")}`;
+    return `<div class="line ${r.kind} ${found.length?"target":""}" ${r.new?`id="l-${idx}-${r.new}"`:`id="old-${idx}-${r.old}"`}><span>${r.old??""}</span><span>${r.new??""}</span><span>${r.kind==="add"?"+":r.kind==="del"?"−":""}</span><div>${code(r.text)}</div></div>${found.map(finding).join("")}`;
   }).join("");
   return `<details class="card file" ${(!idx||issues.length)?"open":""}><summary class="filehead">${icon("ChevronDown",15)}${icon("FileCode2",17)}<span>${e(file.path)}</span>
   <span class="row"><b class="plus">+${count("add")}</b><b class="minus">−${count("del")}</b></span></summary>
@@ -61,15 +87,64 @@ function diff(file,idx){
 const resize=new ResizeObserver(entries=>{
   for(const x of entries)x.target.style.setProperty("--panel",x.contentRect.width+"px");
 });
+function diagnosticsPanel(d){
+  if(!d)return "";
+  const criteria=ids=>ids.length?ids.map(id=>"AC "+e(id)).join(", "):"None";
+  const evidenceErrors={
+    INVALID_EVIDENCE_ID:"ID was not issued for this review",
+    DUPLICATE_EVIDENCE_ID:"ID repeated within this assessment",
+    SOURCE_UNAVAILABLE:"Source unavailable",
+    SOURCE_MISMATCH:"Repository or source identity changed",
+    ORIGINAL_SOURCE_MISMATCH:"Source text changed",
+    REVISION_MISMATCH:"Wrong revision or side",
+    HISTORICAL_ONLY:"Only historical lines cited",
+    MISSING_EVIDENCE:"No supporting lines cited"
+  };
+  const issue=x=>`<code>${e(x.code)}</code>${evidenceErrors[x.code]?" · "+e(evidenceErrors[x.code]):""}${x.mismatch?" · "+e(x.mismatch):""} · ${e(x.field)} (expected ${e(x.expected_type)}, received ${e(x.received_type)})`;
+  const tokens=Object.entries(d.token_usage).map(([key,n])=>e(key)+" "+e(n)).join(" · ");
+  return `<details class="card diagnostics">
+    <summary>Review diagnostics · ${e(d.rejected)} rejected</summary>
+    <div class="diagnostic-body">
+      <div class="row">${pill(d.received+" received")}${pill(d.accepted+" accepted","good")}${pill(d.rejected+" rejected",d.rejected?"bad":"")}${pill(d.missing.length+" missing")}</div>
+      <p>Accepted counts met and gap results that passed validation. Missing means no item had that valid criterion ID.</p>
+      <dl>
+        ${d.catalog_size!=null?`<dt>Evidence catalog</dt><dd>${e(d.catalog_size)} unique lines</dd>`:""}
+        <dt>Model reported unknown</dt><dd>${criteria(d.model_unknown)}</dd>
+        <dt>Missing assessments</dt><dd>${criteria(d.missing)}</dd>
+        <dt>Rejected criteria</dt><dd>${criteria(d.rejected_criteria)}</dd>
+        ${d.summary_findings?.length?`<dt>Summary placements</dt><dd>${d.summary_findings.map(x=>"AC "+e(x.criterion)+" · "+e(x.code)).join(", ")}</dd>`:""}
+        ${d.superseded.length?`<dt>Invalidated by duplicates</dt><dd>${criteria(d.superseded)}</dd>`:""}
+      </dl>
+      ${d.retrieval?`<h3>Repository retrieval</h3>
+      <p>${e(d.retrieval.strategy)} · ${e(d.retrieval.characters)} source characters. Matches are heuristic. They cannot confirm dependencies or requirement satisfaction.</p>
+      <ul>${d.retrieval.selections.map(s=>`<li>${btn("source:"+e(s.id),e(s.id),"link")} · ${s.reasons.map(reason=>e(reason.replaceAll("_"," "))).join(", ")}${s.criteria.length?" · "+criteria(s.criteria):""}</li>`).join("")}</ul>`:""}
+      ${d.rejected?`<h3>Rejection breakdown</h3>
+      <div class="row">${Object.entries(d.breakdown).map(([key,n])=>pill(key+" × "+n)).join("")}</div>
+      <ul>${d.rejections.map(x=>`<li>Index ${e(x.assessment_index)} · ${x.criterion==null?"Unassigned":"AC "+e(x.criterion)} · ${e(x.stage)}<br>${[x,...(x.additional_errors||[])].map(issue).join("<br>")}</li>`).join("")}</ul>
+      <small>Response indices start at zero. Counts use the first error per rejected item.${d.omitted?" "+e(d.omitted)+" further items omitted.":""}</small>`:""}
+      <p>Model ${e(d.model||"unavailable")} · Prompt ${e(d.prompt_version)} · Finish reason ${e(d.finish_reason||"unavailable")}</p>
+      <small>${tokens||"Token usage unavailable"}</small>
+    </div></details>`;
+}
+
+function unknownOrigin(d,id){
+  if(!d)return "";
+  if(d.model_unknown.includes(id))return "Gemini reported unknown.";
+  if(d.missing.includes(id))return "No assessment had this criterion ID.";
+  if(d.rejected_criteria.includes(id))return "Validation rejected the assessment. See Review diagnostics.";
+  return "";
+}
+
 function draw(r){
   current=r;
   selectNav("workspace");
   resize.disconnect();
   const met=r.checks.filter(c=>c.status==="met").length;
-  const gaps=r.findings.length, unknown=r.checks.length-met-gaps;
+  const summaries=r.findings.filter(f=>f.placement==="summary");
+  const gaps=r.checks.filter(c=>c.status==="gap").length, unknown=r.checks.length-met-gaps;
   const sample=["demo","fixed"].includes(r.source);
   const status=gaps?gaps+" requirement gap"+(gaps>1?"s":""):unknown?"Manual review needed":"No gap identified in supplied checks";
-  const explain=gaps?(gaps===1?r.findings[0].title:"Open the highlighted lines to review each finding."):unknown?"Some requirements lack evidence.":"Review the cited lines before merging.";
+  const explain=gaps?(gaps===1&&r.findings.length?r.findings[0].title:"Open each requirement to review the evidence."):unknown?"Some requirements lack evidence.":"Review the cited lines before merging.";
   const stats=[["Assessed as met",met+" / "+r.checks.length],["Files changed",r.files.length],["Sources retrieved",r.context.length]];
   const glyph={met:"CircleCheck",gap:"CircleX",unknown:"CircleHelp"};
   const sources=r.context.map(s=>btn("source:"+s.id,icon("FileCode2")+`<span>${e(filename(s.path))}</span><small>L${s.start}–${s.end}</small>`+icon("ChevronRight",14),"context")).join("");
@@ -81,18 +156,20 @@ function draw(r){
     ${r.source==="github"?note(r.repository_id?"Review latest revision fetches current PR and ticket data. History opens the saved report.":"This older report has no stored GitHub repository ID. Start a new import to review the latest revision."):""}
     <div class="spread card summary"><div class="result"><div class="mark ${gaps?"bad":unknown?"":"good"}">${icon(gaps?"CircleAlert":unknown?"CircleHelp":"CircleCheck",24)}</div><div><h2>${status}</h2><p>${e(explain)}</p></div></div>
     <div class="stats">${stats.map(([label,count])=>`<div class="stat"><b>${count}</b><small>${label}</small></div>`).join("")}</div></div>
-    <div class="grid"><section><div class="spread section"><h2 class="row">${icon("CodeXml",19)} Changed files <span class="count">${r.files.length}</span></h2>
+    ${r.checks.some(c=>!Array.isArray(c.evidence)&&c.status!=="unknown")?note("Historical review. Earlier verdicts could rely on a changed location alone. Inspect each criterion for saved citations."):""}
+    ${diagnosticsPanel(r.diagnostics)}
+    <div class="grid"><section>${summaries.map(finding).join("")}<div class="spread section"><h2 class="row">${icon("CodeXml",19)} Changed files <span class="count">${r.files.length}</span></h2>
     ${btn("collapse","Collapse all","link")}</div>${r.files.map(diff).join("")}</section>
     <aside><section class="card side"><h2 class="row">${icon("ListChecks",19)} Jira requirements</h2>
     <button data-act="ticket" class="link ticket"><svg width="16" height="16" viewBox="0 0 16 16"><path fill="#276bdf" d="M8 0 16 8 8 16 0 8z"/><path fill="#fff" d="m8 5 3 3-3 3-3-3z"/></svg>${e(r.key)} ${icon("ArrowUpRight",14)}</button>
     <h3>${e(r.summary)}</h3>
     <div class="rule"></div><div class="spread mini"><span>Supplied checks</span><span>${met} of ${r.checks.length} assessed as met</span></div>
     <div class="segments">${r.checks.map(c=>`<div class="${c.status}"></div>`).join("")}</div>
-    ${r.checks.map(c=>btn("check:"+c.criterion,icon(glyph[c.status],17)+e(c.label),"check "+c.status)).join("")}</section>
+    ${r.checks.map(c=>btn("check:"+c.criterion,icon(glyph[c.status],17)+`<span><small>AC ${c.criterion} · ${{met:"Met",gap:"Gap",unknown:"Unverified"}[c.status]}</small><br>${e(c.label)}</span>`,"check "+c.status)).join("")}</section>
     <section class="card side"><h2 class="row">${icon("Layers",18)} Repository context <span class="count">${r.context.length}</span></h2>
     <p class="tip">${r.retrieval==="Off"?"Retrieval was disabled.":`${e(r.retrieval)} selected ${r.context.length} excerpts from ${r.indexed} supplied source files. Coverage is limited to the retrieved excerpts and diff.`}</p>
     ${sources}${sample?`<div class="rule"></div>`+btn("toggle",icon("Workflow")+(r.retrieval==="Off"?"Review with context":"Compare without context"),"link"):""}</section>
-    <p class="tip">${r.engine==="Sample rules"?"This sample uses local payment rules. No AI request was made.":r.engine==="Evidence only"?"Evidence only. No model was called.":"Line references are checked automatically. Verify the reasoning before you act."}</p>
+    <p class="tip">${r.engine==="Sample rules"?"This sample uses local payment rules. No AI request was made.":r.engine==="Evidence only"?"Evidence only. No model was called.":"Matching references do not prove the AI’s reasoning. Review the cited code."}</p>
     ${r.head?`<small>Base ${e(r.base.slice(0,8))} · Head ${e(r.head.slice(0,8))}</small>`:""}</aside></div>`;
   document.querySelectorAll(".file").forEach(x=>resize.observe(x));
 }
@@ -175,10 +252,10 @@ function connections(){
   popup("Connections",`<p>Credentials stay on the server. Status reflects settings in your local .env file. No connection test has run.</p>`+
     [["GitHub",config.repo||"GITHUB_REPO · GITHUB_TOKEN (optional)",config.github],["Jira Cloud","JIRA_SITE · JIRA_EMAIL · JIRA_TOKEN",config.jira],["Gemini","GEMINI_API_KEY · GEMINI_MODEL",config.gemini],["Local embeddings","EMBEDDING_MODEL_DIR",config.embeddings]].map(([name,desc,ready])=>
       `<div class="rule"></div><div class="spread"><b>${name}</b>${pill(ready?"Configured":"Not set",ready?"good":"")}</div><small>${e(desc)}</small>`).join("")+
-    "<p>Restart the app after changing settings. Reviews are read-only and never post comments.</p>");
+    "<p>Local Gemini diagnostics are "+(config.diagnostics?"enabled":"disabled")+". Restart the app after changing settings. Reviews are read-only and never post comments.</p>");
 }
 async function action(button){
-  const [a,id]=button.dataset.act.split(":");
+  const [a,id,refIndex]=button.dataset.act.split(":");
   const r=current;
   if(a==="close")return modal.close();
   if(busy)return;
@@ -188,7 +265,7 @@ async function action(button){
   if(a==="history")return historyView();
   if(a==="open")return draw(offline?past[id]:await api("reviews/"+past[id].id));
   if(a==="collapse"){
-    const files=[...document.querySelectorAll("details")];
+    const files=[...document.querySelectorAll("details.file")];
     const expand=!files.some(x=>x.open);
     files.forEach(x=>x.open=expand);
     button.textContent=expand?"Collapse all":"Expand all";
@@ -208,7 +285,7 @@ async function action(button){
   if(a==="ticket")popup(r.key,`<h3>${e(r.summary)}</h3><p>${e(r.description)}</p><ol>${r.criteria.map(c=>`<li>${e(c)}</li>`).join("")}</ol>`);
   if(a==="source"){
     const s=r.context.find(x=>x.id===id);
-    const lines=r.checks.filter(c=>c.evidence===id).map(c=>c.source_line);
+    const lines=r.checks.flatMap(references).filter(ref=>ref.id===id).map(ref=>ref.line);
     const revision=s.revision || (s.side==="head"?r.head:r.base);
     const origin=s.side==="head"?"Proposed revision":"Historical base context";
     popup(filename(s.path),`<p>${e(s.path)} · ${origin}${revision?" · "+e(revision):""}</p><pre>${s.text.split("\n").map((l,i)=>{
@@ -217,17 +294,21 @@ async function action(button){
     }).join("\n")}</pre>`+(lines.length?"<small>Highlighted lines are cited in the review.</small>":""));
   }
   const c=r.checks[Number(id)-1];
+  const issue=r.findings.find(f=>f.criterion===Number(id));
   if(a==="check")popup("Acceptance criterion "+id,`<h3>${e(c.label)}</h3>${pill({gap:"Potential gap",met:"Assessed as met",unknown:"Unverified"}[c.status],c.status==="met"?"good":c.status==="gap"?"bad":"")}<p>${e(c.reason)}</p>`+
-    (c.path?btn("line:"+id,e(filename(c.path))+":"+c.line+" "+icon("ArrowRight"),"link"):""));
+    (c.status==="unknown"?e(unknownOrigin(r.diagnostics,c.criterion)):"")+
+    evidencePanel(c,issue));
   if(a==="line"){
     modal.close();
-    const line=$("#l-"+r.files.findIndex(f=>f.path===c.path)+"-"+c.line);
+    const ref=refIndex===undefined?(issue||c):references(c)[Number(refIndex)];
+    const line=$((ref.side==="base"?"#old-":"#l-")+r.files.findIndex(f=>f.path===ref.path)+"-"+ref.line);
+    if(!line)return message("This line is unavailable in the saved diff.");
     line.closest("details").open=true;
     line.scrollIntoView({block:"center"});line.classList.add("flash");
     setTimeout(()=>line.classList.remove("flash"),2200);
   }
   if(a==="suggest"){
-    popup("Suggested change",`<p>${e(c.path)} · Line ${c.line}</p><div class="fix">${code(c.suggestion)}</div><p>Check this suggestion against your tests. No repository files will be changed.</p>`+
+    popup("Suggested change",`<p>${issue.path?e(issue.path)+" · Line "+e(issue.line):"Summary finding"}</p><div class="fix">${code(issue.suggestion)}</div><p>Check this suggestion against your tests. No repository files will be changed.</p>`+
       (r.source==="demo"&&r.engine==="Sample rules"?btn("switch",icon("Play")+" Test the fix","primary"):""));
   }
   if(a==="export"){
@@ -246,4 +327,3 @@ async function init(){
   draw(await api("demo"));
 }
 init().catch(err=>{main.innerHTML=note("Could not load the review. Start the local server. "+err.message)});
-

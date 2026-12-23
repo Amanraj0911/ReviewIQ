@@ -10,7 +10,8 @@ from pydantic import ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import store
-from .connectors import RepositoryMismatch, configured
+from .resilience import ProviderFailure
+from .connectors import GeminiRequestError, RepositoryMismatch, configured
 from .domain import ReviewRequest
 from .engine import ROOT, review, sample
 
@@ -99,8 +100,12 @@ def run_and_save(req, *, expected_repository_id=None):
             report = review(req, None)
         store.remember(report)
         return report
+    except ProviderFailure as e:
+        return JSONResponse(status_code=502, content={"detail":str(e),"provider_error":e.diagnostic})
+    except GeminiRequestError as e:
+        raise HTTPException(502, str(e))
     except httpx.HTTPStatusError as e:
-        raise HTTPException(502, f"{e.request.url.host} returned HTTP {e.response.status_code}. Check access and quotas.")
+        raise HTTPException(502, f"Provider request failed with HTTP {e.response.status_code}.")
     except httpx.HTTPError:
         raise HTTPException(502, "Connection failed. Check the network and API configuration.")
     except (KeyError, IndexError, TypeError, ValidationError, json.JSONDecodeError):

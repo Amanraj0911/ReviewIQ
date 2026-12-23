@@ -5,9 +5,14 @@ import re
 from pathlib import PurePosixPath
 
 
+from .resilience import request
 from .domain import PullRequest
 from .index import terms
 from .store import cached_blob
+
+
+def diagnostics_enabled():
+    return os.getenv("REVIEWIQ_DIAGNOSTICS", "").strip() == "1"
 
 
 def configured():
@@ -16,7 +21,7 @@ def configured():
     return dict(github=has("GITHUB_REPO"), repo=os.getenv("GITHUB_REPO",""),
                 jira=has("JIRA_SITE","JIRA_EMAIL","JIRA_TOKEN"),
                 gemini=has("GEMINI_API_KEY","GEMINI_MODEL"),
-                embeddings=has("EMBEDDING_MODEL_DIR"))
+                embeddings=has("EMBEDDING_MODEL_DIR"), diagnostics=diagnostics_enabled())
 
 
 def plain(node):
@@ -39,7 +44,7 @@ def jira_issue(client, key):
     field = os.getenv("JIRA_CRITERIA_FIELD", "")
     if field and not re.fullmatch(r"customfield_\d+", field):
         raise ValueError("Invalid Jira criteria field.")
-    response = client.get(f"https://{site}/rest/api/3/issue/{key}",
+    response = request(client,"Jira","GET",f"https://{site}/rest/api/3/issue/{key}",
                           auth=(os.environ["JIRA_EMAIL"], os.environ["JIRA_TOKEN"]),
                           params={"fields":"summary,description"+(","+field if field else "")})
     fields = response.raise_for_status().json()["fields"]
@@ -56,7 +61,7 @@ def jira_issue(client, key):
     return dict(key=key, summary=fields["summary"], description=desc, criteria=items, limitations=warnings)
 
 
-def snapshot(get, repo, sha, query, warnings):
+def snapshot(get, repo, sha, query, warnings, *, changed_paths):
     tree = get("git/trees/"+sha, recursive=1)
     words = set(terms(query))
     candidates = []
@@ -70,7 +75,8 @@ def snapshot(get, repo, sha, query, warnings):
                for part in path.parts):
             continue
         candidates.append(node)
-    candidates.sort(key=lambda f: (-len(words.intersection(terms(f["path"]))), f["path"]))
+    candidates.sort(key=lambda f: (f["path"] not in changed_paths,
+                                   -len(words.intersection(terms(f["path"]))), f["path"]))
     if tree.get("truncated"):
         warnings.append("GitHub returned a truncated proposed tree. Some paths were unavailable.")
     sources = {}
@@ -81,7 +87,7 @@ def snapshot(get, repo, sha, query, warnings):
             return base64.b64decode(data["content"]).decode("utf8",errors="replace")
         sources[node["path"]] = cached_blob(repo+":"+blob, load)
     warnings.append(f"Partial proposed-code context includes {len(sources)} of {len(candidates)} visible eligible files "
-                    "(up to 30 files of 60 KB each, ranked by path).")
+                    "(up to 30 files of 60 KB each, changed paths first).")
     return sources
 
 
@@ -99,7 +105,7 @@ def github_pr(client, number, use_context=True, *, expected_repository_id=None):
         headers["Authorization"] = "Bearer "+token
 
     def get(endpoint, **params):
-        return client.get(f"https://api.github.com/repos/{repo}/{endpoint}",
+        return request(client,"GitHub","GET",f"https://api.github.com/repos/{repo}/{endpoint}",
                           headers=headers, params=params).raise_for_status().json()
 
     endpoint = f"pulls/{number}"
@@ -129,19 +135,56 @@ def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     base = meta["base"]["sha"]
     head = meta["head"]["sha"]
     sources = snapshot(get, repo, head, title+" "+" ".join(f["path"] for f in files),
-                       ticket["limitations"]) if use_context else {}
+                       ticket["limitations"], changed_paths={f["path"] for f in files}) if use_context else {}
     return PullRequest(repo=repo, repository_id=repository_id, number=number, title=title, branch=branch,
                        target=meta["base"]["ref"], base=base, head=head,
                        files=files, sources=sources, **ticket)
 
 
-def generate(client, prompt):
+FINISH_REASONS = {
+    "FINISH_REASON_UNSPECIFIED", "STOP", "MAX_TOKENS", "SAFETY", "RECITATION",
+    "LANGUAGE", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
+    "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS",
+    "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_OTHER", "NO_IMAGE", "IMAGE_RECITATION",
+}
+TOKEN_FIELDS = ("promptTokenCount", "candidatesTokenCount", "totalTokenCount",
+                "cachedContentTokenCount", "thoughtsTokenCount", "toolUsePromptTokenCount")
+
+
+def generation_metadata(model, candidate, usage):
+    # Only the configured model ID and known scalar fields can leave the adapter.
+    finish = candidate.get("finishReason")
+    counts = {}
+    if isinstance(usage, dict):
+        for field in TOKEN_FIELDS:
+            value = usage.get(field)
+            if type(value) is int and 0 <= value <= 2**31 - 1:
+                counts[field] = value
+    return dict(model=model if re.fullmatch(r"[a-zA-Z0-9._-]{1,100}", model) else None,
+                finish_reason=finish if isinstance(finish, str) and finish in FINISH_REASONS else None,
+                token_usage=counts)
+
+
+class GeminiRequestError(Exception):
+    """Safe message for a rejected structured generation request."""
+
+
+def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, budget=None, on_failure=None):
     model = os.getenv("GEMINI_MODEL", "")
     if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
         raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
-    response = client.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                           headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
+    if not schema:
+        raise GeminiRequestError("A response schema is required for Gemini reviews.")
+    config = {"responseMimeType":"application/json", "responseJsonSchema":schema}
+    if max_output_tokens is not None:
+        config["maxOutputTokens"] = max_output_tokens
+    response = request(client,"Gemini","POST",f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                           metadata=metadata,budget=budget,on_failure=on_failure,headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
                            json={"contents":[{"parts":[{"text":prompt}]}],
-                                 "generationConfig":{"responseMimeType":"application/json"}})
-    result = response.raise_for_status().json()
-    return result["candidates"][0]["content"]["parts"][0]["text"]
+                                 "generationConfig":config})
+    result = response.json()
+    candidate = result["candidates"][0]
+    text = candidate["content"]["parts"][0]["text"]
+    if metadata is not None:
+        metadata.update(generation_metadata(model, candidate, result.get("usageMetadata")))
+    return text

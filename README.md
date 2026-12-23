@@ -36,6 +36,97 @@ The sample uses narrow deterministic checks written for this fixture. It demonst
 
 The standalone HTML file is a separate offline walkthrough of four saved sample outputs. It requires no installation. The Python application computes results and supports real inputs.
 
+## Optional local PostgreSQL and pgvector (Phase 3A)
+
+The review dashboard, SQLite history and offline benchmark work with Docker stopped. PostgreSQL is a separate development service for the future repository knowledge base. Phase 3A provides connectivity, extension initialization and an operator health check.
+
+Use Docker Desktop with the Linux engine running (WSL 2 on Windows), Docker Compose with `up --wait` support, and the existing Python virtual environment. From the project root, update that environment with `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
+
+Open your local `.env` in an editor. If it already exists, append only the `REVIEWIQ_PG_*` block from `.env.example`. For a new installation, copy the example once. Generate a unique password in a password manager and enter it locally. Single-quote values that contain a dollar sign so Compose treats them literally. Using a long random URL-safe password avoids differences in dotenv quoting.
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `REVIEWIQ_PG_HOST` | `127.0.0.1` | Python client host. Compose publishes only on IPv4 loopback. |
+| `REVIEWIQ_PG_PORT` | `5432` | Published port and Python client port. The container listens on 5432. |
+| `REVIEWIQ_PG_DATABASE` | `reviewiq` | Dedicated database created on first boot. |
+| `REVIEWIQ_PG_USER` | `reviewiq` | Local bootstrap role. For database and role names use up to 63 letters, digits or underscores, starting with a letter or underscore. |
+| `REVIEWIQ_PG_PASSWORD` | Empty | An empty value disables the Python probe. Compose requires a password to start. |
+| `REVIEWIQ_PG_TIMEOUT` | `5` | Connection timeout in seconds, from 2 to 30. |
+
+Run the following in PowerShell. The quiet configuration check avoids rendering the resolved password.
+
+~~~powershell
+docker compose config --quiet
+docker compose up -d --wait postgres
+.\.venv\Scripts\python.exe -m reviewiq.postgres
+docker compose stop postgres
+~~~
+
+The CLI returns `healthy` with exit code 0 after login, `SELECT 1`, a check for the installed extension and a vector distance calculation. Other results return exit code 1.
+
+| Probe result | What to check |
+| --- | --- |
+| `not_configured` | The password setting is empty. This is expected for a SQLite-only setup. |
+| `invalid_configuration` | Check the host, port, timeout and identifier formats above. |
+| `database_unavailable` | Check Docker Desktop, the port, the database and the credentials for this volume. |
+| `pgvector_unavailable` | PostgreSQL answered. Check the extension and vector operator in the selected database. |
+
+The upstream PostgreSQL 16 image is pinned by tag and digest. The entrypoint executes the mounted SQL when it creates a cluster. For an **existing compatible ReviewIQ volume**, start the service with the credentials and database name already provisioned, then apply the same file explicitly. It is safe to repeat this command. Run the Python probe again afterward.
+
+~~~powershell
+docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/10-vector.sql'
+~~~
+
+The default project uses the named volume `reviewiq_postgres_data`. A stop, restart or ordinary `docker compose down` preserves its contents. Keep the same Compose project name to reuse that volume. Changing initialization settings in `.env` does not rotate an existing role's password or rename an existing database. If port 5432 is occupied, set `REVIEWIQ_PG_PORT=55432`, run `docker compose up -d --wait postgres` and repeat the probe.
+
+Keep environment files, dumps and Docker inspection output private. Store any local exports under the ignored `backups/` directory. Local Docker administrators can inspect container settings and volume data. The bootstrap role has administrative privileges for local initialization.
+
+### Isolated database integration test
+
+Default unittest discovery runs the mocked probe tests and skips Docker integration. To exercise real PostgreSQL, run the following from the project root. This test generates its own credentials and chooses a published loopback port. It requires no changes to your `.env`.
+
+~~~powershell
+$env:REVIEWIQ_TEST_POSTGRES = '1'
+try {
+    .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_postgres_integration.py -v
+} finally {
+    Remove-Item Env:REVIEWIQ_TEST_POSTGRES
+}
+~~~
+
+The test creates a uniquely named Compose project, verifies a committed marker across restart and container recreation, and enables pgvector twice in a second isolated database. It stops and removes the test container and prints the retained test volume name. Each invocation retains one volume.
+
+## Persistent knowledge base (Phase 3B)
+
+The optional PostgreSQL store records repositories by stable GitHub ID, files by commit and path, manual chunks by source line range, and supplied vectors by model configuration. Phase 3B adds the storage API and migrations. Reviews continue to use their existing retrieval and SQLite history.
+
+To provision your development database, first confirm its configured host, port and database name locally. From the project root, start the Phase 3A service if needed, check for `healthy`, then explicitly apply the schema.
+
+~~~powershell
+docker compose up -d --wait postgres
+.\.venv\Scripts\python.exe -m reviewiq.postgres
+.\.venv\Scripts\python.exe -m reviewiq.migrate
+~~~
+
+The first migration creates the `reviewiq_kb` schema. Run the last command again to verify that zero migrations are pending. A failed migration rolls back. The [knowledge base reference](docs/knowledge-base.md) covers identity, checksums, transaction boundaries, completion criteria, indexes and future model compatibility.
+
+To run both database integration suites in newly created, isolated Docker projects:
+
+~~~powershell
+$env:REVIEWIQ_TEST_POSTGRES = '1'
+try {
+    .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p 'test_*integration.py' -v
+} finally {
+    Remove-Item Env:REVIEWIQ_TEST_POSTGRES
+}
+~~~
+
+The suites generate their own database credentials and retain their named test volumes. Ordinary unittest discovery skips these tests unless explicitly enabled.
+
+## Local embeddings (Phase 3C)
+
+An explicit snapshot command can now generate provenance-checked chunks and normalized local vectors. The CPU path uses the pinned Jina code model through ONNX Runtime in a separate virtual environment. Source sealing and embedding readiness have independent checks. A repeat of a ready snapshot skips generation. Ordinary reviews retain their existing BM25 and dependency-aware paths. See the [setup, snapshot format and verification commands](docs/local-embeddings.md).
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.
@@ -45,7 +136,7 @@ Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the 
 Use a personal sandbox repo and a test Jira project. From PowerShell, run the following once.
 
 ~~~powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ~~~
 

@@ -25,6 +25,42 @@ The browser submits reviews synchronously. GitHub imports check the target and p
 
 Retrieval ranks a bounded selection of files and excerpts using BM25 with optional local embeddings. It can miss relevant files. An accepted quote identifies text and location. Its relevance to the requirement still needs human judgment. The offline HTML embeds the four precomputed sample reports.
 
+## Phase 3A local database foundation
+
+```mermaid
+flowchart LR
+    Browser[Dashboard] --> API[FastAPI review routes]
+    API --> SQLite[(SQLite history and blob cache)]
+    Operator[Health CLI] -->|Psycopg on loopback| PG[(PostgreSQL 16 with pgvector)]
+    SQL[10-vector.sql] -->|First boot or explicit initialization| PG
+    PG --> Volume[Docker named volume]
+```
+
+The review API continues to open SQLite connections on demand. A separate Python module owns PostgreSQL configuration, scoped synchronous connections and the operator probe. The FastAPI startup and review paths have no PostgreSQL dependency. A later knowledge-base writer can use the connection context manager, which commits successful transactions, rolls back on exceptions and closes the connection.
+
+Compose runs one version- and digest-pinned upstream pgvector image. Only the selected database settings reach the container. A TCP `pg_isready` check signals server readiness. The Python probe separately authenticates, executes a scalar query, checks the installed extension in the current database and computes Euclidean distance between two bound vector literals. The expected result is 5. The probe performs no writes. Connection and statement timeouts bound normal failure paths. Only fixed status codes or a sanitized database exception cross the module boundary.
+
+Fresh clusters run the initialization SQL automatically. Existing clusters need the same idempotent SQL applied to the intended database with an authorized role. Storage persists in a project-scoped volume. This local bootstrap role can install extensions. A hosted service will need separate provisioning and application privileges.
+
+See the [local setup, health checks and isolated integration test](../README.md#optional-local-postgresql-and-pgvector-phase-3a). The infrastructure follows the [upstream pgvector image](https://github.com/pgvector/pgvector#docker), [PostgreSQL image initialization](https://hub.docker.com/_/postgres) and [Psycopg connection lifecycle](https://www.psycopg.org/psycopg3/docs/basic/usage.html).
+
+## Phase 3B persistent knowledge base
+
+An explicit migration command provisions revision-scoped PostgreSQL storage. The knowledge-base API writes immutable files and verified manual chunks in caller-controlled transactions. Stable GitHub IDs survive repository renames. Indexing runs seal an explicit file manifest before a snapshot becomes eligible. Variable-dimension vectors are bound to a specific model configuration. The current review engine continues to retrieve context from its request-local snapshots. See the [entity diagram, constraints, lifecycle and migration procedure](knowledge-base.md).
+
+## Phase 3C local embedding generation
+
+```mermaid
+flowchart LR
+    Manifest[Explicit snapshot] --> Seal[Verify and seal immutable sources]
+    Seal --> Lines[Token-budgeted whole-line chunks]
+    Lines --> Local[Pinned Jina ONNX provider]
+    Local --> DB[(PostgreSQL chunks and vectors)]
+    DB --> Coverage[Revision, strategy and model coverage]
+```
+
+Migration 002 records completed embedding coverage. A failed embedding transaction leaves the source seal available for retry. The readiness query checks the marker and actual counts. No live review consumes these vectors in Phase 3C. See the [local embedding design](local-embeddings.md).
+
 ## Dependency-aware retrieval
 
 The retrieval strategy is versioned independently of the Gemini prompt. `dependency-aware-v1` selects the same excerpts for the previous `review-v3` and current `review-v4` prompt formats. Catalog construction happens after ranking. Both the lexical and optional local embedding paths use the same final selection rules.
@@ -273,7 +309,7 @@ flowchart LR
 
 The API owns access checks, webhook receipts, history, and publication. The worker fetches inputs, updates affected index entries, retrieves context, and checks proposed assessments. PostgreSQL keeps durable jobs and review metadata together. pgvector adds similarity search alongside lexical and structural retrieval. Tree-sitter provides syntax for supported languages. Ambiguous dependency relationships need language-specific resolution or an explicit uncertainty marker.
 
-The planned deployments use Compose for local integration and GitHub Actions for automated checks. Redis and RabbitMQ are deferred until queue or cache measurements justify another service.
+Phase 3A uses Compose for the local database. The hosted roadmap extends it to the application services and adds GitHub Actions for automated checks. Redis and RabbitMQ are deferred until queue or cache measurements justify another service.
 
 ### Proposed Phase 3 objectives
 

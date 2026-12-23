@@ -27,3 +27,17 @@ ReviewIQ-Demo.html
 /test-results/
 /playwright-report/
 /playwright/.cache/
+/backups/
+*.dump
+*.backup
+*.pgdump
+*.sql
+!infra/postgres/10-vector.sql
+!infra/postgres/migrations/[0-9][0-9][0-9]_*.sql
+*.sql.gz
+/pgdata/
+/.venv-embedding*/
+/models/
+/.hf-cache/
+*.onnx
+*.safetensors

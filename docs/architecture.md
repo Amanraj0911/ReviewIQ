@@ -155,6 +155,27 @@ flowchart TD
 
 The process shares a lazily initialized CPU model. Each preparation owns its provider client, query cache, catalog and diagnostics. Immutable indexing work can survive a stale PR rejection. Only a stable preparation returns a context. The [evidence policy](evidence-policy.md) separates coverage from assessment eligibility. This path has no generation or SQLite history step.
 
+## Phase 3H.4B persistent RAG review
+
+The [persistent review service](persistent-review.md) invokes preparation internally. The server retains the immutable PR pin and review-scoped catalog. The client can select a PR, retrieval strategy, K and generation consent. It cannot supply the prepared result. The existing dashboard endpoint continues to use its original retrieval and review-v4 prompt.
+
+```mermaid
+flowchart TD
+    API[POST /api/reviews/persistent] --> Prepare[PreparationService]
+    Prepare --> Gate{Consent and complete mandatory evidence}
+    Gate -->|No| Skip[Unsaved Unknown checks]
+    Gate -->|Yes| Prompt[review-v5-persistent and visible IDs]
+    Prompt -->|Over budget| Skip
+    Prompt -->|Fits| Adapter[Gemini connector with bounded retries]
+    Adapter --> Check[Parse structured response and recheck PR]
+    Check -->|Stale or invalid| Failure[Discard without repeating generation]
+    Check -->|Stable| Validate[Validate citations and finding placement]
+    Validate -->|No usable assessment| Unverified[Unsaved unverified result]
+    Validate -->|Validated result| History[SQLite report and JSON export]
+```
+
+The prompt and validation catalog come from one evidence selection. Source text is never parsed for IDs. The saved report retains both sides of the diff, selected excerpts, validated citations and diagnostics. Its latest-review route requires renewed generation consent and checks the saved repository ID before indexing. The [verification results](persistent-review.md#synthetic-verification) exercise the provider protocol with mocked responses.
+
 ## Dependency-aware retrieval
 
 The retrieval strategy is versioned independently of the Gemini prompt. `dependency-aware-v1` selects the same excerpts for the previous `review-v3` and current `review-v4` prompt formats. Catalog construction happens after ranking. Both the lexical and optional local embedding paths use the same final selection rules.

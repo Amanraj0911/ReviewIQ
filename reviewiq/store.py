@@ -22,7 +22,13 @@ def database():
 
 def remember(report):
     with database() as db:
-        db.execute("INSERT INTO reports VALUES (?,?)", (report["id"], json.dumps(report)))
+        body = json.dumps(report)
+        inserted = db.execute("INSERT INTO reports VALUES (?,?) ON CONFLICT(id) DO NOTHING", (report["id"], body))
+        if not inserted.rowcount:
+            saved = db.execute("SELECT body FROM reports WHERE id=?", (report["id"],)).fetchone()
+            if saved[0] != body:
+                raise sqlite3.IntegrityError("Conflicting immutable report.")
+            return
         db.execute("DELETE FROM reports WHERE rowid NOT IN "
                    "(SELECT rowid FROM reports ORDER BY rowid DESC LIMIT 30)")
 

@@ -155,6 +155,12 @@ The [evidence policy](docs/evidence-policy.md) explains when a missing citation 
 
 This endpoint performs no Gemini generation and creates no review history entry. The dashboard continues to use the existing review route.
 
+## Persistent RAG review (Phase 3H.4B)
+
+`POST /api/reviews/persistent` uses the same preparation settings. AI is off by default. Explicit `use_ai: true` authorizes sending the ticket, PR metadata and selected source to the configured Gemini model for an eligible review. A configured request can incur charges. Completed results use local SQLite history. The existing dashboard review and preparation routes keep their defaults.
+
+See the [persistent review guide](docs/persistent-review.md) for the request, consent requirements, prompt limits and synthetic tests. Verification uses mocked GitHub, Jira and Gemini HTTP with real local indexing and storage.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

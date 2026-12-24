@@ -268,7 +268,7 @@ def resolve_id(ref_id, catalog, pr, sources, originals, expected_side):
     return line, None
 
 
-def place_finding(check, draft, additions, resolve):
+def place_finding(check, draft, additions, resolve, *, require_citation=False):
     """An unusable draft or anchor downgrades placement only."""
     summary = dict(criterion=check["criterion"], reason=check["reason"], placement="summary",
                    title="Requirement gap", severity="Medium", suggestion="")
@@ -292,6 +292,8 @@ def place_finding(check, draft, additions, resolve):
             return dict(summary, placement_reason="INVALID_ANCHOR" if error == "INVALID_EVIDENCE_ID" else error)
         if line.kind != "add" or line.line not in additions.get(line.path, ()):
             return dict(summary, placement_reason="LINE_NOT_ADDED")
+        if require_citation and not any(r["ref_id"] == anchor for r in check["evidence"]):
+            return dict(summary, placement_reason="UNCITED_ANCHOR")
         return dict(summary, placement="inline", path=line.path, line=line.line, anchor_id=anchor)
     try:
         location = Anchor.model_validate(anchor)
@@ -429,7 +431,8 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
                                reason="Insufficient verified evidence. Check this requirement manually."))
         checks.append(dict(**answer, label=label))
         if answer["status"] == "gap":
-            findings.append(place_finding(answer, drafts[i], additions, resolve if catalog is not None else None))
+            findings.append(place_finding(answer, drafts[i], additions, resolve if catalog is not None else None,
+                                          require_citation=assembled is not None))
     if diagnostics is not None:
         diagnostics.update(received=len(raw), accepted=len(accepted)-len(explicit_unknown), rejected=rejected,
                            model_unknown=sorted(explicit_unknown), superseded=sorted(superseded),

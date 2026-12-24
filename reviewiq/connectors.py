@@ -189,22 +189,31 @@ class GeminiRequestError(Exception):
     """Safe message for a rejected structured generation request."""
 
 
-def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, budget=None, on_failure=None):
-    model = os.getenv("GEMINI_MODEL", "")
-    if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
-        raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
+def generation_body(prompt, schema, max_output_tokens):
     if not schema:
         raise GeminiRequestError("A response schema is required for Gemini reviews.")
     config = {"responseMimeType":"application/json", "responseJsonSchema":schema}
     if max_output_tokens is not None:
         config["maxOutputTokens"] = max_output_tokens
+    return {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":config}
+
+
+def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, budget=None, on_failure=None,
+             strict_response=False):
+    model = os.getenv("GEMINI_MODEL", "")
+    if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
+        raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
     response = request(client,"Gemini","POST",f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                            metadata=metadata,budget=budget,on_failure=on_failure,headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
-                           json={"contents":[{"parts":[{"text":prompt}]}],
-                                 "generationConfig":config})
+                           max_bytes=1048576 if strict_response else None,
+                           json=generation_body(prompt, schema, max_output_tokens))
     result = response.json()
     candidate = result["candidates"][0]
-    text = candidate["content"]["parts"][0]["text"]
     if metadata is not None:
         metadata.update(generation_metadata(model, candidate, result.get("usageMetadata")))
+    parts = candidate["content"]["parts"]
+    if strict_response and (len(result["candidates"]) != 1 or candidate.get("finishReason") != "STOP"
+                            or len(parts) != 1 or not isinstance(parts[0].get("text"), str)):
+        raise GeminiRequestError("Expected one complete text response.")
+    text = parts[0]["text"]
     return text

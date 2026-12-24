@@ -69,12 +69,14 @@ def confirm(client, repo, pin):
         raise RevisionConflict()
 
 
-def fetch(client, number):
+def fetch(client, number, *, expected_repository_id=None):
     repo = configured()["repo"]
     if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
             or any(part in (".", "..") for part in repo.split("/"))):
         raise ValueError("Invalid configured repository.")
     pin = _pin(client, repo, number)
+    if expected_repository_id is not None and pin.repository_id != expected_repository_id:
+        raise RepositoryMismatch()
     comparison = _get(client, repo, f"compare/{pin.target_tip}...{pin.head}", limit=6*1024**2)
     base = _sha(comparison["merge_base_commit"]["sha"])
     commits = comparison["commits"]

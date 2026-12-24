@@ -34,6 +34,7 @@ class PrepareRequest(BaseModel):
 class PreparedReview:
     context: review_context.ReviewContext
     summary: dict
+    pin: preparation_inputs.RevisionPin
 
 
 class PreparationError(Exception):
@@ -176,7 +177,7 @@ class PreparationService:
         self.models = models or CpuModels()
         self.client_factory = client_factory
 
-    def prepare(self, request: PrepareRequest) -> PreparedReview:
+    def prepare(self, request: PrepareRequest, *, expected_repository_id=None) -> PreparedReview:
         req = PrepareRequest.model_validate(request)
         settings = configured()
         if not settings["github"] or not settings["jira"]:
@@ -194,7 +195,7 @@ class PreparationService:
         try:
             factory = self.client_factory or httpx.Client
             with factory(timeout=45, follow_redirects=False) as client:
-                return self._prepare(req, client, config, budget, batch)
+                return self._prepare(req, client, config, budget, batch, expected_repository_id)
         except ProviderFailure as error:
             raise PreparationError(502, "PROVIDER_FAILED", str(error), provider_error=error.diagnostic) from None
         except httpx.HTTPError:
@@ -212,11 +213,11 @@ class PreparationService:
         except (RuntimeError, ImportError, OSError):
             raise PreparationError(500, "PREPARATION_FAILED", "Local preparation failed.") from None
 
-    def _prepare(self, req, client, config, budget, batch):
+    def _prepare(self, req, client, config, budget, batch, expected_repository_id):
         timings = {}
         with _measure(timings, "total"):
             with _measure(timings, "inputs"):
-                inputs = preparation_inputs.fetch(client, req.number)
+                inputs = preparation_inputs.fetch(client, req.number, expected_repository_id=expected_repository_id)
                 pr = inputs.pr
             with _measure(timings, "model"):
                 try:
@@ -237,4 +238,4 @@ class PreparationService:
                                            **diagnostics) from None
             with _measure(timings, "recheck"):
                 preparation_inputs.confirm(client, pr.repo, inputs.pin)
-        return PreparedReview(ctx, _summary(ctx, inputs.pin, indexing, timings, model_state))
+        return PreparedReview(ctx, _summary(ctx, inputs.pin, indexing, timings, model_state), inputs.pin)

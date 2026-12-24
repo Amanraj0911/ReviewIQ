@@ -1,0 +1,122 @@
+{
+  "parcel": {
+    "id": 7301,
+    "split": "dev",
+    "entry": "dispatch.py",
+    "base": "0000000000000000000000000000000000001c85",
+    "head": "0000000000000000000000000000000000001ce9",
+    "files": {
+      "dispatch.py": "from limits import accepts_load\ndef dispatch(parcel, van):\n    if accepts_load(parcel.kg, van.remaining):\n        van.load(parcel)\n        return True\n    return False",
+      "limits.py": "def accepts_load(kg, remaining):\n    return 0 < kg <= remaining",
+      "transfer.py": "from limits import accepts_load\ndef transfer(item, trailer):\n    if not accepts_load(item.kg, trailer.space):\n        raise OverflowError()\n    trailer.append(item)",
+      "volume.py": "def accepts_volume(litres, remaining):\n    return litres <= remaining",
+      "depot.py": "class DepotQueue:\n    def __init__(self):\n        self.waiting = []\n\n    def add(self, parcel):\n        self.waiting.append(parcel)\n\n    def take(self):\n        return self.waiting.pop(0) if self.waiting else None\n\n    def size(self):\n        return len(self.waiting)\n\n    def cancel(self, tracking):\n        self.waiting = [p for p in self.waiting if p.tracking != tracking]\n\n    def clear(self):\n        self.waiting.clear()",
+      "banner.py": "# TODO prevent overweight freight from boarding a truck\ndef notice():\n    return \"Verify load before departure\"",
+      "labels.py": "def print_label(parcel):\n    return parcel.tracking.upper()",
+      "weight.py": "def display_weight(kg):\n    return f\"{kg:0.2f} kg\"",
+      "refund.py": "def refund_cost(parcel):\n    return parcel.postage if parcel.lost else 0",
+      "tracking.py": "def locate(parcel):\n    return parcel.last_depot",
+      "routes.py": "def zone(zip_code):\n    return zip_code[:2]"
+    },
+    "delta": {
+      "dispatch.py": "from limits import accepts_load\ndef dispatch(parcel, van):\n    if parcel.held:\n        return False\n    if accepts_load(parcel.kg, van.remaining):\n        van.load(parcel)\n        return True\n    return False"
+    }
+  },
+  "stage": {
+    "id": 7302,
+    "split": "dev",
+    "entry": "book.ts",
+    "base": "0000000000000000000000000000000000001c86",
+    "head": "0000000000000000000000000000000000001cea",
+    "files": {
+      "book.ts": "import { reserve } from './seats'\nexport function book(open: number, count: number) {\n  return reserve(open, count)\n}",
+      "seats.ts": "export function reserve(open: number, count: number) {\n  return count <= open ? open - count : open\n}",
+      "kiosk.ts": "import { reserve } from './seats'\nexport function sell(open: number, group: number) {\n  return reserve(open, group)\n}",
+      "paper.ts": "export function tearStub(id: string) {\n  return id.slice(-4)\n}",
+      "charges.ts": "export function total(price: number, count: number) {\n  return price * count\n}",
+      "venue.ts": "export const accessible = (level: number) => level === 0",
+      "scan.ts": "export function admit(valid: boolean, used: boolean) {\n  return valid && !used\n}",
+      "warehouse.ts": "export function reserveCrates(stock: number, demand: number) {\n  return Math.max(0, stock - demand)\n}",
+      "help.ts": "// Block expired passes at the entrance. Avoid selling more tickets than available seats.\nexport const message = 'Ask the usher'",
+      "coupon.ts": "export function redeem(value: number) {\n  return Math.min(25, value)\n}",
+      "schedule.ts": "export const doorsOpen = (hour: number) => hour >= 18",
+      "calendar.ts": "export const weekends = [0, 6]",
+      "printing.ts": "export function ticketLabel(show: string, row: number) {\n  return show + '-' + row\n}",
+      "exchange.ts": "export function canExchange(hoursLeft: number) {\n  return hoursLeft > 12\n}",
+      "staff.ts": "export const staffLimit = 4",
+      "guest.ts": "export function invited(guest: string, list: string[]) {\n  return list.includes(guest)\n}",
+      "expiry.ts": "export const expired = (now: number, end: number) => now >= end"
+    },
+    "delta": {
+      "book.ts": "import { reserve } from './seats'\nimport { validParty } from './party'\nexport function book(open: number, count: number) {\n  if (!validParty(count)) throw new RangeError()\n  return reserve(open, count)\n}",
+      "party.ts": "export function validParty(n: number) {\n  return Number.isInteger(n) && n > 0 && n <= 6\n}",
+      "paper.ts": null,
+      "seats.ts": "export function reserve(open: number, count: number) {\n  if (count > open) throw new RangeError()\n  return open - count\n}",
+      "charges.ts": "export function total(price: number, count: number) {\n  return price * count + 3\n}",
+      "scan.ts": "import { expired } from './expiry'\nexport function admit(valid: boolean, used: boolean, now: number, end: number) {\n  return valid && !used && !expired(now, end)\n}"
+    }
+  },
+  "library": {
+    "id": 7303,
+    "split": "heldout",
+    "entry": "Desk.cs",
+    "base": "0000000000000000000000000000000000001c87",
+    "head": "0000000000000000000000000000000000001ceb",
+    "files": {
+      "Desk.cs": "public class Desk {\n    public bool Extend(Loan item, Member user) {\n        if (!LoanRules.CanRenew(item)) return false;\n        item.Due = item.Due.AddDays(14);\n        return true;\n    }\n}",
+      "Rules.cs": "public static class LoanRules {\n    public static bool CanRenew(Loan item) {\n        return !item.Reserved && item.Renewals < 2;\n    }\n}",
+      "Member.cs": "public record Member(string Id, decimal Balance, bool Suspended);",
+      "Loan.cs": "public class Loan {\n    public bool Reserved { get; set; }\n    public int Renewals { get; set; }\n    public DateTime Due { get; set; }\n}",
+      "Portal.cs": "public class Portal {\n    public bool ShowButton(Loan loan) {\n        return LoanRules.CanRenew(loan);\n    }\n}",
+      "Subscriptions.cs": "public class Subscriptions {\n    public bool CanRenewCard(Member member) {\n        return !member.Suspended;\n    }\n}",
+      "Fees.cs": "public static class Fees {\n    public static decimal LateCharge(int days) {\n        return Math.Min(10m, Math.Max(0, days - 2) * 0.50m);\n    }\n}",
+      "Poster.cs": "// Stop debtors extending book loans. Maximum overdue fine and grace period.\npublic class Poster {\n    public string Title => \"Read our renewal policy\";\n}",
+      "Shelves.cs": "public class Shelves {\n    private readonly List<string> codes = new();\n\n    public void Put(string code) {\n        codes.Add(code.Trim());\n    }\n\n    public bool Has(string code) {\n        return codes.Contains(code.Trim());\n    }\n\n    public string First() {\n        return codes.FirstOrDefault() ?? \"empty\";\n    }\n\n    public void Withdraw(string code) {\n        codes.Remove(code.Trim());\n    }\n\n    public int Count() {\n        return codes.Count;\n    }\n}",
+      "Catalog.cs": "public record Catalog(string Isbn, string Title);",
+      "Reminder.cs": "public record Reminder(DateTime Due, string Recipient);",
+      "Archive.cs": "public record Archive(string Barcode, DateTime Returned);"
+    },
+    "delta": {
+      "Desk.cs": "public class Desk {\n    public bool Extend(Loan item, Member user) {\n        if (user.Balance > 0) return false;\n        if (!LoanRules.CanRenew(item)) return false;\n        item.Due = item.Due.AddDays(7);\n        item.Renewals++;\n        return true;\n    }\n}"
+    }
+  },
+  "ledger": {
+    "id": 7304,
+    "split": "heldout",
+    "entry": "checkout.js",
+    "base": "0000000000000000000000000000000000001c88",
+    "head": "0000000000000000000000000000000000001cec",
+    "files": {
+      "checkout.js": "import { amountDue } from './cost.js'\nexport function checkout(cart) {\n  return amountDue(cart.lines)\n}",
+      "cost.js": "export function amountDue(lines) {\n  return lines.reduce((sum, line) => sum + line.cents, 0)\n}",
+      "mail.js": "import { amountDue } from './cost.js'\nexport function receipt(lines) {\n  return 'Due in cents ' + amountDue(lines)\n}",
+      "legacy.js": "export function roundCash(cents) {\n  return Math.round(cents / 5) * 5\n}",
+      "preview.js": "export function previewDue(line) {\n  return line.cents.toFixed(0)\n}",
+      "overdue.js": "export const overdue = (now, due) => now > due",
+      "tips.js": "export const gratuity = subtotal => Math.floor(subtotal / 10)",
+      "memo.js": "// Exclude voided items from the bill. Reject payments in a different currency.\nexport const memo = 'Speak to accounting'",
+      "refund.js": "export function refund(paid, requested) {\n  return Math.min(paid, requested)\n}",
+      "vat.js": "export const vat = cents => Math.ceil(cents * 0.2)",
+      "packing.js": "export const pack = lines => lines.map(line => line.sku)",
+      "cart.js": "export class Cart {\n  constructor(currency) {\n    this.currency = currency\n    this.lines = []\n  }\n\n  add(sku, cents) {\n    this.lines.push({ sku, cents, voided: false })\n  }\n\n  voidItem(sku) {\n    const item = this.lines.find(line => line.sku === sku)\n    if (item) item.voided = true\n  }\n\n  clear() {\n    this.lines = []\n  }\n}",
+      "voucher.js": "export const redeem = (balance, cost) => Math.max(0, balance - cost)",
+      "statement.js": "export const statement = ids => ids.join(',')",
+      "customers.js": "export const lookup = (db, id) => db.get(id)",
+      "discount.js": "export const discount = cents => cents > 5000 ? 200 : 0",
+      "invoice.js": "export const invoiceId = sequence => 'INV-' + sequence",
+      "region.js": "export const regionCode = country => country.toUpperCase()",
+      "shipping.js": "export const shipping = weight => weight < 2 ? 300 : 600",
+      "cash.js": "export const change = (paid, price) => paid - price"
+    },
+    "delta": {
+      "checkout.js": "import { amountDue } from './cost.js'\nimport { sameUnit } from './money.js'\nexport function checkout(cart, payment) {\n  if (!sameUnit(cart, payment)) throw new Error('Mismatch')\n  return amountDue(cart.lines)\n}",
+      "money.js": "export function sameUnit(cart, payment) {\n  return cart.currency === payment.currency\n}",
+      "legacy.js": null,
+      "cost.js": "export function amountDue(lines) {\n  return lines.filter(line => !line.voided)\n    .reduce((sum, line) => sum + line.cents, 0)\n}",
+      "packing.js": "export const pack = lines => lines.filter(line => !line.voided).map(line => line.sku)",
+      "shipping.js": "export const shipping = weight => weight < 3 ? 300 : 600",
+      "refund.js": "export function refund(paid, requested) {\n  return Math.max(0, Math.min(paid, requested))\n}",
+      "statement.js": "export const statement = ids => ids.join(' | ')"
+    }
+  }
+}

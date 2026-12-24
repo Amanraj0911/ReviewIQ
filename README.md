@@ -139,6 +139,10 @@ Use the [local hybrid API and CLI](docs/hybrid-retrieval.md) to combine BM25, ex
 
 The [indexing CLI and Python API](docs/incremental-indexing.md) accept a complete local manifest or a pinned GitHub commit. Supply a sealed baseline SHA to reuse compatible boundaries and embedding values. Each revision has its own source files, chunks and search coverage. The GitHub loader indexes a bounded, explicitly reported source scope. Its verification uses mocked GitHub responses. The isolated integration tests exercise PostgreSQL, pgvector and the local Jina CPU model.
 
+## Persistent retrieval benchmark (Phase 3G)
+
+The [36-query synthetic benchmark](docs/persistent-benchmark.md) measures retrieval and indexing separately from the [Phase 2 Gemini verdict benchmark](docs/phase-2-benchmark.md). Across 16 held-out queries with evidence, semantic search and default hybrid both reached 93.75% macro recall at five. Semantic had higher MRR at five (.846 vs .771), while hybrid had higher recall at three (.906 vs .823). Both returned five irrelevant chunks for each of two held-out queries without evidence. These small local experiments leave live reviews and production defaults unchanged.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

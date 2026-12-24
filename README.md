@@ -149,6 +149,12 @@ The [opt-in Python assembler](docs/review-context.md) verifies PR changes agains
 
 The [evidence policy](docs/evidence-policy.md) explains when a missing citation or incomplete diff blocks a verdict, how to inspect per-criterion search diagnostics and how to reproduce the isolated CPU checks.
 
+## Persistent review preparation (Phase 3H.4A)
+
+`POST /api/reviews/prepare` accepts a GitHub PR number and optional retrieval settings. It resolves the comparison base, indexes missing GitHub snapshots and reports verified evidence coverage. The [preparation guide](docs/review-preparation.md) includes the local requirements, observed CPU timings, API example and isolated verification commands. A configured request reads GitHub and Jira and can write to the selected PostgreSQL knowledge base. The tests mock both providers and use disposable test projects with retained volumes.
+
+This endpoint performs no Gemini generation and creates no review history entry. The dashboard continues to use the existing review route.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

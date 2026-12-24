@@ -83,6 +83,17 @@ def _load_complete(kb, revision_id, strategy, model_id, dimensions, sources):
     return inventory
 
 
+def ready_counts(kb, revision_id, sources, identity, budget):
+    """Check a sealed GitHub snapshot without opening a write transaction."""
+    model = kb.model(identity.name, identity.revision, identity.dimensions, identity.config)
+    strategy = budget.strategy(identity.tokenizer)
+    if not model or not kb.embedding_ready(revision_id, strategy, model["id"]):
+        return None
+    selection = revision_id, strategy, model["id"]
+    _load_complete(kb, *selection, identity.dimensions, sources)
+    return kb.embedding_counts(*selection)
+
+
 def _baseline(config, external_id, sha, identity, strategy):
     if sha is None:
         return Inventory({})

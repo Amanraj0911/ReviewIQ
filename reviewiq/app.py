@@ -14,9 +14,11 @@ from .resilience import ProviderFailure
 from .connectors import GeminiRequestError, RepositoryMismatch, configured
 from .domain import ReviewRequest
 from .engine import ROOT, review, sample
+from .preparation import PreparationError, PreparationService, PrepareRequest
 
 load_dotenv(ROOT/".env")
 app = FastAPI(title="ReviewIQ", version="0.1.0", docs_url=None, redoc_url=None)
+app.state.preparation = PreparationService()
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost","127.0.0.1","testserver"])
 
 
@@ -40,6 +42,9 @@ async def local_only(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def input_error(request, error):
+    if request.url.path == "/api/reviews/prepare":
+        return JSONResponse({"status":"failed", "code":"INVALID_REQUEST",
+                             "detail":"Expected a GitHub PR number and optional strategy and top_k."}, status_code=422)
     e = error.errors()[0]
     msg = ".".join(map(str,e["loc"]))+" – "+e["msg"]
     return JSONResponse({"detail":msg}, status_code=422)
@@ -77,6 +82,14 @@ def preview():
 @app.post("/api/reviews")
 def run(req: ReviewRequest):
     return run_and_save(req)
+
+
+@app.post("/api/reviews/prepare")
+def prepare(req: PrepareRequest):
+    try:
+        return app.state.preparation.prepare(req).summary
+    except PreparationError as error:
+        return JSONResponse(status_code=error.status, content=error.body)
 
 
 @app.post("/api/reviews/{key}/latest")

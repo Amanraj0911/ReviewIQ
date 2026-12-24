@@ -36,7 +36,7 @@ flowchart LR
     PG --> Volume[Docker named volume]
 ```
 
-The review API continues to open SQLite connections on demand. A separate Python module owns PostgreSQL configuration, scoped synchronous connections and the operator probe. The FastAPI startup and review paths have no PostgreSQL dependency. A later knowledge-base writer can use the connection context manager, which commits successful transactions, rolls back on exceptions and closes the connection.
+The dashboard review API opens SQLite connections on demand. A separate Python module owns PostgreSQL configuration, scoped synchronous connections and the operator probe. FastAPI startup and ordinary review requests open no PostgreSQL connections. The opt-in preparation service uses the knowledge-base reader and writer, which commit successful transactions, roll back on exceptions and close connections.
 
 Compose runs one version- and digest-pinned upstream pgvector image. Only the selected database settings reach the container. A TCP `pg_isready` check signals server readiness. The Python probe separately authenticates, executes a scalar query, checks the installed extension in the current database and computes Euclidean distance between two bound vector literals. The expected result is 5. The probe performs no writes. Connection and statement timeouts bound normal failure paths. Only fixed status codes or a sanitized database exception cross the module boundary.
 
@@ -133,6 +133,27 @@ flowchart LR
 ```
 
 The engine can validate scripted references from this in-memory catalog. The dashboard, generation path, saved reports and request-local retriever retain their existing contracts.
+
+## Phase 3H.4A persistent review preparation
+
+The [preparation service](review-preparation.md) runs in FastAPI's synchronous worker pool. It validates a same-repository PR, obtains the merge base for the pinned target and head, reads Jira criteria and checks the patch. The target tip remains separate from the comparison base used by the assembler.
+
+```mermaid
+flowchart TD
+    API[POST /api/reviews/prepare] --> Service[PreparationService]
+    Service --> Pins[GitHub PR, comparison and Jira inputs]
+    Pins --> Check[Read sealed source and compatible coverage]
+    Check -->|Missing source| Git[Verify Git objects outside transactions]
+    Git --> Index[Incremental writer]
+    Check -->|Missing coverage| Index
+    Check -->|Ready| Assemble[Assemble base and head evidence]
+    Index --> Assemble
+    Assemble --> Confirm[Recheck PR identity and pins]
+    Confirm --> Result[Backend context and public summary]
+    Result -->|Summary only| HTTP[FastAPI response]
+```
+
+The process shares a lazily initialized CPU model. Each preparation owns its provider client, query cache, catalog and diagnostics. Immutable indexing work can survive a stale PR rejection. Only a stable preparation returns a context. The [evidence policy](evidence-policy.md) separates coverage from assessment eligibility. This path has no generation or SQLite history step.
 
 ## Dependency-aware retrieval
 

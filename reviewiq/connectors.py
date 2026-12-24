@@ -37,7 +37,7 @@ def plain(node):
     return text + ("\n" if kind in ("paragraph","heading","listItem") else "")
 
 
-def jira_issue(client, key):
+def jira_issue(client, key, *, verify_key=False):
     site = os.environ["JIRA_SITE"]
     if not re.fullmatch(r"[a-zA-Z0-9-]+\.atlassian\.net", site):
         raise ValueError("JIRA_SITE should look like example.atlassian.net.")
@@ -47,7 +47,10 @@ def jira_issue(client, key):
     response = request(client,"Jira","GET",f"https://{site}/rest/api/3/issue/{key}",
                           auth=(os.environ["JIRA_EMAIL"], os.environ["JIRA_TOKEN"]),
                           params={"fields":"summary,description"+(","+field if field else "")})
-    fields = response.raise_for_status().json()["fields"]
+    issue = response.raise_for_status().json()
+    if verify_key and issue.get("key") != key:
+        raise ValueError("Jira issue identity mismatch.")
+    fields = issue["fields"]
     desc = plain(fields.get("description")).strip()
     body = plain(fields.get(field)) if field else ""
     if not body.strip():
@@ -109,6 +112,24 @@ def github_get(client, repo, endpoint="", *, max_bytes=None, **params):
     return request(client, "GitHub", "GET", url, headers=headers, params=params, max_bytes=max_bytes)
 
 
+def issue_key(title, branch):
+    keys = set(re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9_]*-\d+)\b", title+" "+branch))
+    if len(keys) != 1:
+        raise ValueError("Use exactly one Jira key in the PR title or branch.")
+    return keys.pop()
+
+
+def patch_files(changes, expected):
+    if len(changes) != expected or any(not f.get("patch") for f in changes):
+        raise ValueError("Incomplete, binary or patchless PR. Review a smaller text diff.")
+    for f in changes:
+        lines = f["patch"].splitlines()
+        if any(sum(s.startswith(prefix) for s in lines) != f[count]
+               for prefix, count in (("+","additions"),("-","deletions"))):
+            raise ValueError("GitHub omitted part of the diff.")
+    return [dict(path=f["filename"], patch=f["patch"]) for f in changes]
+
+
 def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     settings = configured()
     repo = settings["repo"]
@@ -125,19 +146,9 @@ def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     if meta["changed_files"] > 40:
         raise ValueError("This local build accepts at most 40 changed files.")
     title, branch = meta["title"], meta["head"]["ref"]
-    keys = set(re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9_]*-\d+)\b", title+" "+branch))
-    if len(keys) != 1:
-        raise ValueError("Use exactly one Jira key in the PR title or branch.")
-    ticket = jira_issue(client, keys.pop())
+    ticket = jira_issue(client, issue_key(title, branch))
     changes = get(endpoint+"/files", per_page=100)
-    if len(changes) != meta["changed_files"] or any(not f.get("patch") for f in changes):
-        raise ValueError("Incomplete, binary or patchless PR. Review a smaller text diff.")
-    files = [dict(path=f["filename"], patch=f["patch"]) for f in changes]
-    for f in changes:
-        lines = f["patch"].splitlines()
-        if any(sum(s.startswith(prefix) for s in lines) != f[count]
-               for prefix, count in (("+","additions"),("-","deletions"))):
-            raise ValueError("GitHub omitted part of the diff.")
+    files = patch_files(changes, meta["changed_files"])
     check = get(endpoint)
     if any(check[k]["sha"] != meta[k]["sha"] for k in ("base","head")):
         raise ValueError("The PR changed during import. Run the review again.")

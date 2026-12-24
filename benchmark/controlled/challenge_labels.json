@@ -1,0 +1,44 @@
+{
+  "supp-01": {
+    "category": "removed-call",
+    "language": "C#",
+    "criteria": [
+      ["met", "Every existing payment exits before recording another charge.", "Block completed duplicates.",
+       [["head", "Ledger.cs", 2, 2], ["head", "Ledger.cs", 6, 6], ["head", "Service.cs", 2, 3]]],
+      ["met", "The pending branch vetoes the attempt.", "Block in-flight duplicates.",
+       [["head", "Ledger.cs", 2, 4], ["head", "Service.cs", 2, 3]]],
+      ["gap", "The unconditional exit bypasses the failed-state exception and prevents charging.", "Keep the retry invocation reachable.",
+       [["base", "Ledger.cs", 6, 6], ["head", "Ledger.cs", 6, 6], ["head", "Policy.cs", 2, 2], ["head", "Service.cs", 2, 5]]]
+    ]
+  },
+  "supp-02": {
+    "category": "competing-bodies",
+    "language": "Python",
+    "criteria": [
+      ["met", "The last transformation in stage three precedes its return.", "Verify stage ordering.",
+       [["head", "stage3.py", 24, 25]]],
+      ["met", "Equality is included in the new comparison.", "Accept the lower endpoint.",
+       [["head", "gate.py", 2, 2]]]
+    ]
+  },
+  "supp-03": {
+    "category": "inline-equivalent",
+    "language": "C#",
+    "criteria": [
+      ["met", "The inline failed-state expression preserves the helper result and allows sending.", "Preserve the retry branch.",
+       [["base", "Gate.cs", 6, 6], ["head", "Gate.cs", 2, 6], ["head", "Rule.cs", 2, 2], ["head", "Worker.cs", 2, 3]]],
+      ["met", "The earlier locked-job exit prevents the outgoing call.", "Apply the lock before the retry exception.",
+       [["head", "Gate.cs", 2, 4], ["head", "Worker.cs", 2, 3]]]
+    ]
+  },
+  "supp-04": {
+    "category": "missing-implementation",
+    "language": "Python",
+    "criteria": [
+      ["gap", "Removing the nested veto leaves an owned ready task free to reach publication.", "Prevent a suspended account from submitting.",
+       [["base", "tasks.py", 4, 5], ["head", "tasks.py", 2, 4]]],
+      ["unverified", "The call site gives no guarantee of downstream replication.", "Establish durable completion.",
+       [["head", "tasks.py", 4, 4]]]
+    ]
+  }
+}

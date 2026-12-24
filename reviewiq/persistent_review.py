@@ -5,7 +5,7 @@ import sqlite3
 
 import httpx
 
-from . import connectors, engine, persistent_prompt, preparation_inputs, store
+from . import behavioral, connectors, engine, persistent_prompt, preparation_inputs, store
 from .domain import parse_patch
 from .embed_snapshot import unique_fields
 from .preparation import PrepareRequest, PreparationError, _measure
@@ -107,8 +107,9 @@ def _report(prepared, diagnostics, results, skipped, timings):
 
 
 class PersistentReviewService:
-    def __init__(self, preparation):
+    def __init__(self, preparation, *, prompt_version=persistent_prompt.VERSION):
         self.preparation = preparation
+        self.prompt_version = persistent_prompt.check_version(prompt_version)
 
     def review(self, request: PersistentRequest, *, expected_repository_id=None):
         req = PersistentRequest.model_validate(request)
@@ -116,12 +117,13 @@ class PersistentReviewService:
         prepared = self.preparation.prepare(inputs, expected_repository_id=expected_repository_id)
         ctx = prepared.context
         timings = dict(preparation=prepared.summary["timings_ms"])
-        diagnostics = dict(prompt_version=persistent_prompt.VERSION, token_usage={}, catalog_size=0)
+        version = self.prompt_version
+        diagnostics = dict(prompt_version=version, token_usage={}, catalog_size=0)
         skipped = skip_reason(prepared, req.use_ai)
         raw = []
         if not skipped:
             with _measure(timings, "prompt"):
-                generation = persistent_prompt.build(prepared)
+                generation = persistent_prompt.build(prepared, version=version)
                 diagnostics["prompt_budget"] = generation.size
             if generation.size["estimated_units"] > generation.size["limit"]:
                 skipped = "PROMPT_BUDGET_EXCEEDED"
@@ -135,7 +137,8 @@ class PersistentReviewService:
                     with _measure(timings, "recheck"):
                         _recheck(client, prepared)
         with _measure(timings, "validation"):
-            results = engine.validate_persistent(ctx, raw, diagnostics=diagnostics, on_incomplete="unknown")
+            results = engine.validate_persistent(ctx, raw, diagnostics=diagnostics, on_incomplete="unknown",
+                                                 with_behavior=version == behavioral.VERSION)
         report = _report(prepared, diagnostics, results, skipped, timings)
         if report["status"] == "completed":
             try:

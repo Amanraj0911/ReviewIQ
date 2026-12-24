@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import behavioral
 from .connectors import diagnostics_enabled, generate, github_pr
 from .domain import PullRequest, parse_patch
 from .evidence import build_catalog, repository_path
@@ -70,9 +71,17 @@ class ProposedAssessment(Assessment):
     finding: ProposedFinding = Field(default=None)
 
 
-def assessment_schema(count):
+class BehavioralAssessment(Assessment):
+    behavior: behavioral.Behavior
+
+
+class ProposedBehavioralAssessment(BehavioralAssessment):
+    finding: ProposedFinding = Field(default=None)
+
+
+def assessment_schema(count, *, with_behavior=False):
     """Inline small nested definitions and project onto Gemini's schema subset."""
-    model = ProposedAssessment.model_json_schema()
+    model = (ProposedBehavioralAssessment if with_behavior else ProposedAssessment).model_json_schema()
 
     def project(node):
         if "$ref" in node:
@@ -310,7 +319,7 @@ def validate(pr, files, context, raw, *, diagnostics=None, expected_side=None, c
     return _validate(pr, files, context, raw, diagnostics, expected_side, catalog)
 
 
-def validate_persistent(assembled, raw, *, diagnostics=None, on_incomplete="raise"):
+def validate_persistent(assembled, raw, *, diagnostics=None, on_incomplete="raise", with_behavior=False):
     """Keep the strict default or return explained Unknowns on incomplete changes."""
     if on_incomplete not in ("raise", "unknown"):
         raise ValueError("Expected on_incomplete to be raise or unknown.")
@@ -319,10 +328,12 @@ def validate_persistent(assembled, raw, *, diagnostics=None, on_incomplete="rais
     if not assembled.mandatory_complete and on_incomplete == "raise":
         raise ValueError("Incomplete mandatory evidence.")
     files = [parse_patch(patch) for patch in assembled.pr.files]
-    return _validate(assembled.pr, files, [], raw, diagnostics, None, assembled.catalog, assembled)
+    return _validate(assembled.pr, files, [], raw, diagnostics, None, assembled.catalog, assembled,
+                     with_behavior=with_behavior)
 
 
-def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, assembled=None):
+def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, assembled=None, *,
+              with_behavior=False):
     if not isinstance(raw, list):
         raise ValueError("Invalid review format. Expected a list of assessments.")
     additions = {f["path"]: {r["new"] for r in f["rows"] if r["kind"] == "add"} for f in files}
@@ -330,6 +341,8 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
     originals, drafts, accepted = {}, {}, {}
     # Only local fixture checks and explicit legacy callers use the old object contract.
     model = LegacyAssessment if catalog is None else Assessment
+    if with_behavior:
+        model = BehavioralAssessment
 
     def resolve(ref_id):
         if assembled is not None:
@@ -344,10 +357,10 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
     def reject(stage, code, info, extra=()):
         nonlocal rejected
         rejected += 1
-        if diagnostics is None:
-            return
         if assembled is not None and criterion is not None:
             rejection_codes.setdefault(criterion, set()).add(code)
+        if diagnostics is None:
+            return
         breakdown[code] = breakdown.get(code, 0) + 1
         if len(details) < MAX_REJECTION_DETAILS:
             detail = dict(assessment_index=index, criterion=criterion, stage=stage, code=code, **info)
@@ -358,6 +371,13 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
     for index, item in enumerate(raw):
         criterion = item.get("criterion") if isinstance(item, dict) else None
         if type(criterion) is int and 1 <= criterion <= len(pr.criteria):
+            # A malformed duplicate must not leave an earlier v6 decision in force.
+            if with_behavior and criterion in reported:
+                if accepted.pop(criterion, None) is not None:
+                    superseded.add(criterion)
+                explicit_unknown.discard(criterion)
+                reject("criterion", "DUPLICATE_CRITERION", field_info(item, "criterion"))
+                continue
             reported.add(criterion)
         else:
             criterion = None
@@ -366,6 +386,10 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
         try:
             a = model.model_validate(core)
         except ValidationError as error:
+            if with_behavior and any(e["loc"][:1] == ("behavior",) for e in error.errors(
+                    include_input=False, include_context=False, include_url=False)):
+                reject("behavior", "BEHAVIOR_ASSESSMENT_INCOMPLETE", {})
+                continue
             first, *others = schema_issues(error, core, legacy=catalog is None)
             reject("schema", first.pop("code"), first, others)
             continue
@@ -384,11 +408,16 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
             reject("finding", "UNEXPECTED_FINDING", field_info(item, "assessment"))
             continue
         if a.status == "unknown":
-            if a.evidence:
+            if a.evidence or (with_behavior and a.behavior.counterevidence):
                 reject("evidence", "UNEXPECTED_EVIDENCE", field_info(item, "evidence"))
                 continue
+            if with_behavior:
+                code = behavioral.inconsistency(a.status, a.behavior, [])
+                if code:
+                    reject("behavior", code, {})
+                    continue
             explicit_unknown.add(a.criterion)
-            accepted[a.criterion] = a.model_dump()
+            accepted[a.criterion] = a.model_dump(exclude_none=with_behavior)
             continue
         if assembled is not None and not assembled.mandatory_complete:
             reject("evidence", "MANDATORY_INCOMPLETE", field_info(item, "evidence"))
@@ -421,14 +450,26 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
                 code = "HISTORICAL_ONLY" if verified else "MISSING_EVIDENCE"
                 reject("evidence", code, field_info(item, "evidence"))
                 continue
-            accepted[a.criterion] = dict(criterion=a.criterion, status=a.status,
-                                         reason=a.reason, evidence=verified)
+            answer = dict(criterion=a.criterion, status=a.status, reason=a.reason, evidence=verified)
+            if with_behavior:
+                facts, code = behavioral.validate(a.behavior, a.status, verified, resolve)
+                if code:
+                    reject("behavior" if code in behavioral.REASONS else "evidence", code, {})
+                    continue
+                answer["behavior"] = facts
+            accepted[a.criterion] = answer
             drafts[a.criterion] = draft
 
     checks, findings = [], []
     for i, label in enumerate(pr.criteria, 1):
         answer = accepted.get(i, dict(criterion=i, status="unknown", evidence=[],
                                reason="Insufficient verified evidence. Check this requirement manually."))
+        if with_behavior and i not in accepted:
+            codes = rejection_codes.get(i, ())
+            for code, reason in behavioral.REASONS.items():
+                if code in codes:
+                    answer["reason"] = reason + " Check this requirement manually."
+                    break
         checks.append(dict(**answer, label=label))
         if answer["status"] == "gap":
             findings.append(place_finding(answer, drafts[i], additions, resolve if catalog is not None else None,

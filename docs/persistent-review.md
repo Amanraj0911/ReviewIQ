@@ -1,5 +1,7 @@
 # Persistent RAG reviews
 
+The default remains `review-v5-persistent`. The [internal v6 behavioral candidate](behavioral-assessment.md) has a separate response contract, consistency checks and offline evaluation. The public request cannot select a prompt version.
+
 ## API and consent
 
 `POST /api/reviews/persistent` runs the [persistent preparation workflow](review-preparation.md) in a synchronous FastAPI handler. Use the existing loopback service and send JSON. This endpoint is separate from `POST /api/reviews` and the generation-free `POST /api/reviews/prepare`.

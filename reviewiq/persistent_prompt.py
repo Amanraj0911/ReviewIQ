@@ -4,7 +4,7 @@ import json
 import os
 from types import MappingProxyType
 
-from . import connectors, engine
+from . import behavioral, connectors, engine
 from .preparation import PreparationError
 from .review_context import ReviewContext
 
@@ -69,7 +69,14 @@ def _evidence(ctx):
     return rows, replace(ctx, catalog=catalog)
 
 
-def build(prepared):
+def check_version(version):
+    if version not in (VERSION, behavioral.VERSION):
+        raise ValueError("Unsupported persistent prompt version.")
+    return version
+
+
+def build(prepared, *, version=VERSION):
+    with_behavior = check_version(version) == behavioral.VERSION
     ctx = prepared.context
     pr = ctx.pr
     evidence, visible = _evidence(ctx)
@@ -85,10 +92,10 @@ def build(prepared):
                     criteria=[dict(criterion=c["criterion"], base=c["base"]["status"],
                                    head=c["head"]["status"], reason_codes=c["reason_codes"])
                               for c in availability["criteria"]])
-    payload = dict(version=VERSION, pull_request=pull, ticket=ticket, availability=coverage,
+    payload = dict(version=version, pull_request=pull, ticket=ticket, availability=coverage,
                    limitations=pr.limitations, evidence=evidence)
-    prompt = INSTRUCTIONS + _json(payload)
-    schema = engine.assessment_schema(len(pr.criteria))
+    prompt = (behavioral.INSTRUCTIONS if with_behavior else INSTRUCTIONS) + _json(payload)
+    schema = engine.assessment_schema(len(pr.criteria), with_behavior=with_behavior)
     try:
         limit = int(os.getenv("REVIEWIQ_PERSISTENT_BUDGET", "131072"))
         output = int(os.getenv("REVIEWIQ_PERSISTENT_OUTPUT_TOKENS", "8192"))

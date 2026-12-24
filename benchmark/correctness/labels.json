@@ -1,0 +1,1017 @@
+{
+  "req-001": {
+    "split": "dev",
+    "family": "group-1",
+    "category": "retry",
+    "domain": "Fulfillment",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Trace an existing completed job through the gate to the worker.",
+        "explanation": "Start rejects any existing job and Process exits before calling the worker.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Queue.cs", "start": 2, "end": 3},
+            {"side": "head", "path": "Queue.cs", "start": 6, "end": 6}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "gap",
+        "behavior": "Identify what replaced the old policy and whether a failed job reaches Run.",
+        "explanation": "The new unconditional veto on existing jobs includes failed jobs. The surviving rule has no caller here.",
+        "alternatives": [
+          [
+            {"side": "base", "path": "Queue.cs", "start": 6, "end": 6},
+            {"side": "head", "path": "Queue.cs", "start": 2, "end": 3},
+            {"side": "head", "path": "Queue.cs", "start": 6, "end": 6}
+          ]
+        ]
+      }
+    ],
+    "base": "eb76d928a936a0d27f1ff425140ec295a63e8ebed10f3335773d23c43de711e5",
+    "head": "cbc73c837ecc93740411f36e38840301935d43222593879f847cea522d835bf5",
+    "repository_id": 7001
+  },
+  "req-002": {
+    "split": "dev",
+    "family": "group-1",
+    "category": "retry",
+    "domain": "Fulfillment",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Trace an existing completed job through the gate to the worker.",
+        "explanation": "Completed differs from Failed, so the early exit blocks this rerun.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Queue.cs", "start": 2, "end": 3},
+            {"side": "head", "path": "Queue.cs", "start": 6, "end": 6}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Identify what replaced the old policy and whether a failed job reaches Run.",
+        "explanation": "The inline check excludes only nonfailed repeats and Start otherwise succeeds.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Queue.cs", "start": 2, "end": 3},
+            {"side": "head", "path": "Queue.cs", "start": 6, "end": 7}
+          ]
+        ]
+      }
+    ],
+    "base": "eb76d928a936a0d27f1ff425140ec295a63e8ebed10f3335773d23c43de711e5",
+    "head": "9dab6bf44c9ecda006bd831577d740c88b9b8c196b91d12e3e065c1d1265b77b",
+    "repository_id": 7001
+  },
+  "req-003": {
+    "split": "dev",
+    "family": "group-2",
+    "category": "authorization",
+    "domain": "Archives",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Evaluate the suspended branch before the team test.",
+        "explanation": "The suspended path grants access immediately.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "access.py", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Follow an active reader to the same-team comparison.",
+        "explanation": "Active readers skip the suspension branch and a matching team passes.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "access.py", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "84d9a59a1e29d28b89af8628a38496b25428e3ecc88f6569ec886e2a426482b2",
+    "head": "14bbe80d85b541eeb664252f72bbc4c2355a3e2fae7f11d9fc507ebda90ca9ee",
+    "repository_id": 7002
+  },
+  "req-004": {
+    "split": "dev",
+    "family": "group-2",
+    "category": "authorization",
+    "domain": "Archives",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Evaluate the suspended branch before the team test.",
+        "explanation": "The veto occurs before checking membership.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "access.py", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Follow an active reader to the same-team comparison.",
+        "explanation": "The denial is limited to suspended users and team equality succeeds.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "access.py", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "84d9a59a1e29d28b89af8628a38496b25428e3ecc88f6569ec886e2a426482b2",
+    "head": "004d90d525044b2d4dde8ba27540a2c461e79fa56aa2b72ea2b16f59edcdc6eb",
+    "repository_id": 7002
+  },
+  "req-005": {
+    "split": "dev",
+    "family": "group-3",
+    "category": "quantity",
+    "domain": "Inventory",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Check whether zero reaches the stock mutation.",
+        "explanation": "At zero and positive stock neither rejection test fires and Take runs.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Reserve.cs", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "gap",
+        "behavior": "Check equality at a positive inventory limit and follow the successful path.",
+        "explanation": "Quantity equal to available stock now triggers rejection.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Reserve.cs", "start": 2, "end": 2}
+          ]
+        ]
+      }
+    ],
+    "base": "9c5f33491087c66e7627ffa04b881f38a8311003f7a2a925ab4cacebdf72620a",
+    "head": "e87e6039ed1e3e8e1693cfb50ac344b8bab259391f941215ebaad9a6f4d56b25",
+    "repository_id": 7003
+  },
+  "req-006": {
+    "split": "dev",
+    "family": "group-3",
+    "category": "quantity",
+    "domain": "Inventory",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Check whether zero reaches the stock mutation.",
+        "explanation": "Zero satisfies the first rejection condition.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Reserve.cs", "start": 2, "end": 2}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Check equality at a positive inventory limit and follow the successful path.",
+        "explanation": "The strict shortage check allows equality and Take is followed by success.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Reserve.cs", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "9c5f33491087c66e7627ffa04b881f38a8311003f7a2a925ab4cacebdf72620a",
+    "head": "514179fca8f7580fd69f7f1ab30fc3d23a7f5f531110f107d3a1995f4ccc87bf",
+    "repository_id": 7003
+  },
+  "req-007": {
+    "split": "dev",
+    "family": "group-4",
+    "category": "persistence",
+    "domain": "Orders",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Establish the order of state mutation, durable write and send.",
+        "explanation": "The detached change is never written before send.",
+        "alternatives": [
+          [
+            {"side": "base", "path": "close.py", "start": 3, "end": 3},
+            {"side": "head", "path": "close.py", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "5f53dfb684457ffc597eb83ff3f184df1175fe1ad1ad4af490e14711cbe7009c",
+    "head": "b84935facf4abd4eed92807e590c8196863052c0527d1e89503d8cebe0ff7501",
+    "repository_id": 7004
+  },
+  "req-008": {
+    "split": "dev",
+    "family": "group-4",
+    "category": "persistence",
+    "domain": "Orders",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Establish the order of state mutation, durable write and send.",
+        "explanation": "The just-set true flag takes the save branch before send.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "close.py", "start": 2, "end": 5}
+          ]
+        ]
+      }
+    ],
+    "base": "5f53dfb684457ffc597eb83ff3f184df1175fe1ad1ad4af490e14711cbe7009c",
+    "head": "f9324d0e0b64137b42e670cc23148af6e450ed9b87de5917cb7aea2cefb370f6",
+    "repository_id": 7004
+  },
+  "req-009": {
+    "split": "dev",
+    "family": "group-5",
+    "category": "transition",
+    "domain": "Bookings",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Trace the assignment for a noncancelled booking regardless of the assertion.",
+        "explanation": "The active path stores Waiting yet reports success. The test expects a different state.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Booking.cs", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "123e2c579644eddfb459788eb60904e5aa831febe1d926ab3f5c023457145a3b",
+    "head": "921969556a79944b0590cb7f1ff18bf16f536d0069b4bd0225f551a44d269cf0",
+    "repository_id": 7005
+  },
+  "req-010": {
+    "split": "dev",
+    "family": "group-5",
+    "category": "transition",
+    "domain": "Bookings",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Trace the assignment for a noncancelled booking regardless of the assertion.",
+        "explanation": "An active booking skips the cancellation return and is assigned Confirmed.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Booking.cs", "start": 2, "end": 6}
+          ]
+        ]
+      }
+    ],
+    "base": "123e2c579644eddfb459788eb60904e5aa831febe1d926ab3f5c023457145a3b",
+    "head": "8814f1c1bf33613c81ee852f75539522e74da6f2bd82dfc6fcf4427d07df8bba",
+    "repository_id": 7005
+  },
+  "req-011": {
+    "split": "dev",
+    "family": "group-6",
+    "category": "null-handling",
+    "domain": "Mail",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Evaluate the null branch before stripping.",
+        "explanation": "None falls through to strip and raises instead of using the default.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "mail.py", "start": 2, "end": 4}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "gap",
+        "behavior": "Evaluate a non-null padded string with a different default.",
+        "explanation": "Every supplied address returns the unrelated default.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "mail.py", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "7e6b0ee274cd1b551e4b7c055be8131414a7d17ab310be5bfbe9cca3efb7dba0",
+    "head": "fef5727a7511a9ec874ee344d1dd9b0a077eb490acbb7d831b3b0f77e683edc6",
+    "repository_id": 7006
+  },
+  "req-012": {
+    "split": "dev",
+    "family": "group-6",
+    "category": "null-handling",
+    "domain": "Mail",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Evaluate the null branch before stripping.",
+        "explanation": "Identity with None returns the supplied fallback immediately.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "mail.py", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Evaluate a non-null padded string with a different default.",
+        "explanation": "A non-null value reaches the trimming call.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "mail.py", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "7e6b0ee274cd1b551e4b7c055be8131414a7d17ab310be5bfbe9cca3efb7dba0",
+    "head": "a423cbb39a38904e806a4883f2161d3e0460b65334862a76502e4a2c7eda1f96",
+    "repository_id": 7006
+  },
+  "req-013": {
+    "split": "dev",
+    "family": "group-1",
+    "category": "retry",
+    "domain": "Fulfillment",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "unverified",
+        "behavior": "Establish the caller's handling of a declined start and the resubmission route.",
+        "explanation": "Start declines an existing job. Retry might use another entry point or handle the result differently.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Queue.cs", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "0696da8c5ac117e0d7ae5f567c16bc2249ec87984d6fb87be9c39eaefefa1bcb",
+    "head": "e5f7b9a8622cde65a9783ac0d60bf56453f3b209bfbf594ce384ff26c3ee5d0b",
+    "repository_id": 7001
+  },
+  "req-014": {
+    "split": "dev",
+    "family": "group-8",
+    "category": "partial-context",
+    "domain": "Travel",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "unverified",
+        "behavior": "Locate the cap inside the regional calculator.",
+        "explanation": "The delegate receives zone and distance but its implementation is absent.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "fare.py", "start": 2, "end": 2}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Identify a refund handler and the ordering of its audit write.",
+        "explanation": "The only supplied function computes a price and reveals nothing about refunds.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "fare.py", "start": 1, "end": 2}
+          ]
+        ]
+      }
+    ],
+    "base": "620e1f9ae150f09226a72e4c6a0e69da4e166783f7c51f5e7f576a6af299f22c",
+    "head": "bd2d9b9bda09bb13ff4e6f154e6f6c5b49e79814a0de7cf5ae424e0c29aa36b9",
+    "repository_id": 7008
+  },
+  "req-015": {
+    "split": "heldout",
+    "family": "group-9",
+    "category": "authorization",
+    "domain": "Publishing",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Follow the approved branch to its only append operation.",
+        "explanation": "Returning on approval prevents any write.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "publish.py", "start": 2, "end": 4}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "gap",
+        "behavior": "Test the false value of approved against every path to append.",
+        "explanation": "An unapproved item falls through and is published.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "publish.py", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "ded224a0cc3e874376af4714c4dbd97c01a47d3d75df769c4a0b679591e6e128",
+    "head": "ef10acc891289de19da19977a0ab5cc71592f0a7a765cc10b521a76856153abd",
+    "repository_id": 7009
+  },
+  "req-016": {
+    "split": "heldout",
+    "family": "group-9",
+    "category": "authorization",
+    "domain": "Publishing",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Follow the approved branch to its only append operation.",
+        "explanation": "The approved branch appends once and exits.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "publish.py", "start": 2, "end": 4}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Test the false value of approved against every path to append.",
+        "explanation": "The append occurs solely within the positive guard.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "publish.py", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "ded224a0cc3e874376af4714c4dbd97c01a47d3d75df769c4a0b679591e6e128",
+    "head": "beeee5b8ddf5de23a25500346516906fbb2a5ce2623c403912f6548dd83dc31d",
+    "repository_id": 7009
+  },
+  "req-017": {
+    "split": "heldout",
+    "family": "group-10",
+    "category": "amount",
+    "domain": "Billing",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Check that negative and zero decimal values cannot reach Post after the rename.",
+        "explanation": "The renamed entry point posts its input without validation.",
+        "alternatives": [
+          [
+            {"side": "base", "path": "LegacyCredit.cs", "start": 2, "end": 2},
+            {"side": "head", "path": "Credit.cs", "start": 1, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Trace a positive amount through any guard to the ledger.",
+        "explanation": "There is a single unconditional post before success.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Credit.cs", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "b0d0f52d1bae6ebc6506dffc097bd756c0dd4cfecd458587db323ca49cd9912f",
+    "head": "8120e8c15567fcbe4c6cd094cb84bd0d085216813f43d6688a275be14982d048",
+    "repository_id": 7010
+  },
+  "req-018": {
+    "split": "heldout",
+    "family": "group-10",
+    "category": "amount",
+    "domain": "Billing",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Check that negative and zero decimal values cannot reach Post after the rename.",
+        "explanation": "The inverted positive test blocks every nonpositive value before Post.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Credit.cs", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Trace a positive amount through any guard to the ledger.",
+        "explanation": "Positive amounts skip rejection and reach the single post.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Credit.cs", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "b0d0f52d1bae6ebc6506dffc097bd756c0dd4cfecd458587db323ca49cd9912f",
+    "head": "bb6e13c6ba3d31f62065400e0de2668ec216f5ade5a7ca48e683a3267771c5c8",
+    "repository_id": 7010
+  },
+  "req-019": {
+    "split": "heldout",
+    "family": "group-11",
+    "category": "history",
+    "domain": "Telemetry",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Follow a nonempty chronological history to the returned collection.",
+        "explanation": "The new list contains only the sample, discarding previous entries.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "events.py", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Check which list is created and which one receives mutations.",
+        "explanation": "The replacement list is independent and the input is untouched.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "events.py", "start": 1, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "8ffad33a16d1d93a9207b28d0f4866ae90e9448bc39d674b91dcff80bbdf4ea3",
+    "head": "e101c5a8e2c3e869e3b3a65b5bd00b8f1171e9ec71768b9bff90c2cc9d599ed8",
+    "repository_id": 7011
+  },
+  "req-020": {
+    "split": "heldout",
+    "family": "group-11",
+    "category": "history",
+    "domain": "Telemetry",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Follow a nonempty chronological history to the returned collection.",
+        "explanation": "The ordered list copy is extended at the end and returned.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "events.py", "start": 2, "end": 4}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Check which list is created and which one receives mutations.",
+        "explanation": "Only the new copy receives append.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "events.py", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "8ffad33a16d1d93a9207b28d0f4866ae90e9448bc39d674b91dcff80bbdf4ea3",
+    "head": "86d68efda43be605a123a1b6f53b5b88c0e8791e59e12e3c2942c81be8f57bc2",
+    "repository_id": 7011
+  },
+  "req-021": {
+    "split": "heldout",
+    "family": "group-12",
+    "category": "validation",
+    "domain": "Compliance",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Demonstrate that incomplete or unsigned reports are blocked at dispatch or show a path to enqueue.",
+        "explanation": "Dispatch calls the sender directly. Keeping Validate in Rules does not guard the call.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Dispatch.cs", "start": 1, "end": 2}
+          ],
+          [
+            {"side": "base", "path": "Dispatch.cs", "start": 2, "end": 2},
+            {"side": "base", "path": "Rules.cs", "start": 2, "end": 2},
+            {"side": "head", "path": "Dispatch.cs", "start": 2, "end": 2}
+          ]
+        ]
+      }
+    ],
+    "base": "0e4672d5a8096dee516581847b51dfed2330d4accb74253c8ee29f47aea6c788",
+    "head": "bc88c3e696ec88f98a564b8e39602768b677d097d5abcf32835d2e17c25a1183",
+    "repository_id": 7012
+  },
+  "req-022": {
+    "split": "heldout",
+    "family": "group-12",
+    "category": "validation",
+    "domain": "Compliance",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Demonstrate that incomplete or unsigned reports are blocked at dispatch or show a path to enqueue.",
+        "explanation": "The replacement disjunction blocks either missing property before calling the sender.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Dispatch.cs", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "0e4672d5a8096dee516581847b51dfed2330d4accb74253c8ee29f47aea6c788",
+    "head": "f93b7eb42dd9ad4c2df719760d4134f2e184079233a9e38a5ad52fb8fb1c6338",
+    "repository_id": 7012
+  },
+  "req-023": {
+    "split": "heldout",
+    "family": "group-13",
+    "category": "exceptions",
+    "domain": "Catalog",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Determine whether the handler also catches storage failures.",
+        "explanation": "Catching Exception masks OSError as a missing product.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "catalog.py", "start": 2, "end": 5}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Check that a missing key enters the handler and returns the sentinel.",
+        "explanation": "KeyError is also caught by the broad handler and returns None.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "catalog.py", "start": 3, "end": 5}
+          ]
+        ]
+      }
+    ],
+    "base": "397bb4f4f69281cb65c9e351da7133d1a65989cbae1478040b73595b8956a87f",
+    "head": "82fbbe6987fd9718255545ee0c20db73b678cb014b59059b01bcf789d44abe3c",
+    "repository_id": 7013
+  },
+  "req-024": {
+    "split": "heldout",
+    "family": "group-13",
+    "category": "exceptions",
+    "domain": "Catalog",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Determine whether the handler also catches storage failures.",
+        "explanation": "The handler catches only KeyError, so an OSError escapes.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "catalog.py", "start": 2, "end": 4}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "met",
+        "behavior": "Check that a missing key enters the handler and returns the sentinel.",
+        "explanation": "The specific handler translates a missing key to None.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "catalog.py", "start": 3, "end": 5}
+          ]
+        ]
+      }
+    ],
+    "base": "397bb4f4f69281cb65c9e351da7133d1a65989cbae1478040b73595b8956a87f",
+    "head": "28f25c8fe199641b63033f9fd131032f09cf4a4a089db093ef3912dd4ba0f817",
+    "repository_id": 7013
+  },
+  "req-025": {
+    "split": "heldout",
+    "family": "group-14",
+    "category": "transition",
+    "domain": "Admission",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Trace a fresh ticket through two serial calls and locate the state mutation.",
+        "explanation": "The first call returns success without changing Used, so the second also succeeds.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Gate.cs", "start": 1, "end": 4}
+          ],
+          [
+            {"side": "base", "path": "Gate.cs", "start": 3, "end": 3},
+            {"side": "base", "path": "Consume.cs", "start": 2, "end": 2},
+            {"side": "head", "path": "Gate.cs", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "b655ce483f4b1f671ab189d4c8e5c78a44a97b7f7ca1d1ab680bb32cdd2dd33a",
+    "head": "2587ad61a4bc49ae195856c63ee4f8c779bb973c04b91ccb875bf79ca3bf19e5",
+    "repository_id": 7014
+  },
+  "req-026": {
+    "split": "heldout",
+    "family": "group-14",
+    "category": "transition",
+    "domain": "Admission",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Trace a fresh ticket through two serial calls and locate the state mutation.",
+        "explanation": "The inline assignment makes the guard reject the next scan.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Gate.cs", "start": 2, "end": 4}
+          ]
+        ]
+      }
+    ],
+    "base": "b655ce483f4b1f671ab189d4c8e5c78a44a97b7f7ca1d1ab680bb32cdd2dd33a",
+    "head": "abca3044df6b833ec3c6c2ce19565254baae2f635a7f00d253fdff7626d9b689",
+    "repository_id": 7014
+  },
+  "req-027": {
+    "split": "heldout",
+    "family": "group-15",
+    "category": "partial-context",
+    "domain": "Media",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "unverified",
+        "behavior": "Establish profile choice and the renderer's output dimensions.",
+        "explanation": "The preset and rendering logic are both external to the available wrapper.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "encode.py", "start": 2, "end": 3}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Identify the successful export boundary and its tracking operation.",
+        "explanation": "Neither the export workflow nor the renderer's side effects are visible.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "encode.py", "start": 1, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "aaa6c7743b0d4bf6721721c1fd594d7fab5cc6f4f362cdec0bb608ac5d9b0bce",
+    "head": "94b3b67deaf76dc5a7d129a3fa1e8e16731df9e3a7d1838c17344c8ea7fe8dc6",
+    "repository_id": 7015
+  },
+  "req-028": {
+    "split": "heldout",
+    "family": "group-16",
+    "category": "authorization",
+    "domain": "Libraries",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "met",
+        "behavior": "Evaluate staff authorization without calling the branch delegate.",
+        "explanation": "The positive staff test immediately grants renewal.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Renew.cs", "start": 2, "end": 2}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Determine how the branch policy handles overdue loans.",
+        "explanation": "All nonstaff decisions belong to the missing branch policy.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Renew.cs", "start": 2, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "61eb6ec6cf7888849d2a8712c90ed3c8d8c9c517126142853a2979078b600196",
+    "head": "493e3f67461c4dc9534df8694b1540e8d177cb980a7a98bf5341c853c3867408",
+    "repository_id": 7016
+  },
+  "req-029": {
+    "split": "dev",
+    "family": "group-17",
+    "category": "cross-file",
+    "domain": "Scheduling",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Check the truth value of the failure token at the caller.",
+        "explanation": "The nonempty busy string is truthy, so even a failed acquisition confirms the room.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "schedule.py", "start": 4, "end": 5},
+            {"side": "head", "path": "rooms.py", "start": 2, "end": 2}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Identify notification scheduling and delivery time.",
+        "explanation": "The available call to confirm exposes no notification implementation or delivery timing.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "schedule.py", "start": 5, "end": 5}
+          ]
+        ]
+      }
+    ],
+    "base": "1370e28b220c341045f2311feb95eece7a3772c9338ff49ecd36fee62c5030bb",
+    "head": "0c53753af3440aebecf7f3572dd7242328d3c3c9e6805283d5f421bacd483f94",
+    "repository_id": 7017
+  },
+  "req-030": {
+    "split": "dev",
+    "family": "group-18",
+    "category": "authorization",
+    "domain": "Licensing",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Trace the outage handler's return value.",
+        "explanation": "The exception path returns approval even though the service is offline.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Activate.cs", "start": 3, "end": 5}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Determine whether the provider checks subscription expiry.",
+        "explanation": "A normal provider response gives no visibility into its subscription checks.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Activate.cs", "start": 3, "end": 3}
+          ]
+        ]
+      }
+    ],
+    "base": "3a1eb4f30dffb4138d6286bb8545dc33c6b4413b5d1f2ea9a4b5ed665fbf646a",
+    "head": "c9972d0ffe5201ca3eb771ff72c0a7ce8b5657e49b872a4f1b0dc858529f7b05",
+    "repository_id": 7018
+  },
+  "req-031": {
+    "split": "heldout",
+    "family": "group-19",
+    "category": "deletion",
+    "domain": "Shipping",
+    "language": "Python",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Check the full routing table for the deletion entry.",
+        "explanation": "The retained routing table has no DELETE handler and its implementation was removed.",
+        "alternatives": [
+          [
+            {"side": "base", "path": "routes.py", "start": 2, "end": 2},
+            {"side": "head", "path": "routes.py", "start": 1, "end": 1}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Determine how create builds the label.",
+        "explanation": "Only the registration for create is available, with no address construction.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "routes.py", "start": 1, "end": 1}
+          ]
+        ]
+      }
+    ],
+    "base": "67972a076b456fb49b6a14a19aac8c0fba44e14bf726955017dde3032f4b089a",
+    "head": "32c74554184587d7bc03131a80ad6d9284b0fdd713416ff684115843e74a44e0",
+    "repository_id": 7019
+  },
+  "req-032": {
+    "split": "heldout",
+    "family": "group-20",
+    "category": "cross-file",
+    "domain": "Research",
+    "language": "C#",
+    "requirements": [
+      {
+        "criterion": 1,
+        "verdict": "gap",
+        "behavior": "Follow Record through Append and identify the path to the durable archive operation.",
+        "explanation": "Append only changes the pending list. The retained Commit method is no longer called.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Record.cs", "start": 1, "end": 2},
+            {"side": "head", "path": "Session.cs", "start": 1, "end": 2},
+            {"side": "base", "path": "Record.cs", "start": 3, "end": 3}
+          ],
+          [
+            {"side": "head", "path": "Record.cs", "start": 1, "end": 3},
+            {"side": "head", "path": "Session.cs", "start": 2, "end": 2},
+            {"side": "head", "path": "Session.cs", "start": 5, "end": 5}
+          ]
+        ]
+      },
+      {
+        "criterion": 2,
+        "verdict": "unverified",
+        "behavior": "Identify encryption in the archive backend.",
+        "explanation": "The name Write does not reveal whether the backend encrypts stored records.",
+        "alternatives": [
+          [
+            {"side": "head", "path": "Session.cs", "start": 4, "end": 5}
+          ]
+        ]
+      }
+    ],
+    "base": "f3687cb3fd9848a130b34163a6e1552a523e5c6a520a7a1c4a916f4e2c3a11a0",
+    "head": "7c783929333c9eed36a987fb9282442918929fa8c6409550b0bbe7e37de118c3",
+    "repository_id": 7020
+  }
+}

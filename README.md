@@ -336,6 +336,8 @@ Provider documentation for [GitHub PRs](https://docs.github.com/en/rest/pulls/pu
 
 ## Accuracy benchmark
 
+The [offline requirement correctness benchmark](docs/requirement-correctness.md) evaluates all acceptance criteria, including missed defects, explicit abstentions, rejected answers and provider failures. Run `.\.venv\Scripts\python.exe -B -m benchmark.correctness validate` to check the 32 synthetic scenarios. Run `.\.venv\Scripts\python.exe -B -m benchmark.correctness history v5` to replay the sanitized four-criterion regression. Neither command makes a provider request.
+
 From the repository root, run the paired offline retrieval benchmark using the existing environment.
 
 ~~~powershell

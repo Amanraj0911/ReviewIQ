@@ -224,7 +224,7 @@ class KnowledgeStore:
         return bool(row and self.eligible(revision_id) and self.embedding_counts(
             revision_id, strategy, model_id) == (row["chunk_count"], row["chunk_count"]))
 
-    def cosine_matches(self, revision_id, strategy, model_id, vector, limit, path):
+    def require_searchable(self, revision_id, strategy, model_id):
         if not self.embedding_ready(revision_id, strategy, model_id):
             raise KnowledgeError("Incomplete embedding coverage for this revision, strategy and model.")
         # Check every vector before filtering. <#> returns the negative inner product.
@@ -238,6 +238,25 @@ class KnowledgeStore:
             ) AS norms""", (revision_id, strategy, model_id))
         if not valid["ok"]:
             raise KnowledgeError("Invalid or zero stored embedding.")
+
+    def search_corpus(self, revision_id, strategy, model_id):
+        """Read each parent once and verify every chunk used for ranking or seed context."""
+        sources = {row["path"]: row["content"] for row in self._execute(
+            "SELECT path, content FROM source_files WHERE revision_id=%s", (revision_id,))}
+        chunks = self._execute("""
+            SELECT c.id AS chunk_id, f.path, c.start_line, c.end_line, c.content AS text
+            FROM source_files f JOIN chunks c ON c.file_id=f.id
+            JOIN chunk_embeddings e ON e.chunk_id=c.id
+            WHERE f.revision_id=%s AND c.strategy=%s AND e.model_id=%s
+            ORDER BY f.path, c.start_line, c.end_line, c.ordinal, c.id""",
+            (revision_id, strategy, model_id)).fetchall()
+        for chunk in chunks:
+            source = sources[git_path(chunk["path"])]
+            validate_chunk(source, chunk["start_line"], chunk["end_line"], chunk["text"])
+        return chunks
+
+    def cosine_matches(self, revision_id, strategy, model_id, vector, limit, path):
+        self.require_searchable(revision_id, strategy, model_id)
         return self._execute("""
             SELECT c.id AS chunk_id, f.path, c.start_line, c.end_line, c.content AS text,
                    f.content AS source, e.embedding <=> %s::vector AS distance

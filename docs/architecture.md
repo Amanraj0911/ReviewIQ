@@ -61,6 +61,32 @@ flowchart LR
 
 Migration 002 records completed embedding coverage. A failed embedding transaction leaves the source seal available for retry. The readiness query checks the marker and actual counts. No live review consumes these vectors in Phase 3C. See the [local embedding design](local-embeddings.md).
 
+## Phases 3D and 3E persistent retrieval
+
+The [semantic command](semantic-search.md) and [hybrid command](hybrid-retrieval.md) share query validation, model lookup, coverage checks and exact cosine search. These local readers run independently of review requests.
+
+```mermaid
+flowchart LR
+    Q[Query] --> J[Local Jina CPU encoder]
+    subgraph PG[Read-only repeatable-read transaction]
+        S[Repository and commit] --> C[Strategy, model and coverage checks]
+        C --> V[Exact cosine search]
+        C --> F[Chunks verified against parent files]
+    end
+    J --> V
+    F --> B[BM25]
+    F --> D[Name and call heuristics]
+    Q --> B
+    Q --> D
+    P[Optional seed path] --> D
+    B --> R[Weighted reciprocal rank fusion]
+    D --> R
+    V --> R
+    R --> H[Verified hits with branch contributions]
+```
+
+The query encoder runs once when semantic ranking is enabled. All database reads share one transaction. Python ranks the materialized corpus after closing the connection. Each branch refers to the same persisted chunk IDs. A failed branch aborts the request. A branch with zero matches contributes no votes.
+
 ## Dependency-aware retrieval
 
 The retrieval strategy is versioned independently of the Gemini prompt. `dependency-aware-v1` selects the same excerpts for the previous `review-v3` and current `review-v4` prompt formats. Catalog construction happens after ranking. Both the lexical and optional local embedding paths use the same final selection rules.

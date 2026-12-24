@@ -131,6 +131,10 @@ An explicit snapshot command can now generate provenance-checked chunks and norm
 
 Search an already embedded revision locally with the [Python API and CLI](docs/semantic-search.md). The CPU query encoder uses the same pinned Jina artifacts as the snapshot writer. PostgreSQL ranks verified source chunks by exact cosine distance. Dashboard reviews continue to use request-local retrieval.
 
+## Persistent hybrid retrieval (Phase 3E)
+
+Use the [local hybrid API and CLI](docs/hybrid-retrieval.md) to combine BM25, exact Jina cosine search and lexical dependency hints for one embedded revision. Weighted reciprocal rank fusion produces a ranked list with the source lines, branch scores, ranks and contributions for each hit. This independent command uses the Phase 3C CPU environment. The dashboard's existing Hybrid option still operates on request-local excerpts.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

@@ -12,6 +12,8 @@ Only `number` is required. It must be an integer from 1 to 999999999. The option
 
 The service rejects extra fields, including credentials, repository overrides, revisions, flags, reference IDs and catalogs. The route inherits the existing host, same-origin, JSON and body-size checks. Keep the app bound to loopback. Returned acceptance criteria and affected paths are sensitive untrusted data. The response omits diff and source text, the raw ticket description, prompts, connection settings, reference IDs, model configuration and provider response bodies.
 
+The [dashboard](dashboard.md) submits only the PR number for indexed preparation. The public response includes title, source and target branches, `changed_paths` and `source_ranges`. Each selected range has a side, revision, path and inclusive start and end lines.
+
 A successful HTTP response returns the PR number, stable repository ID, repository name, target tip, comparison base, head, Jira key, ordered criteria, indexing results, provider lifecycle state, retrieval settings, availability, budget, warnings and stage times in milliseconds. `evidence_count` counts distinct citable lines in the shared catalog. The [evidence policy](evidence-policy.md) defines per-criterion counts and raw scores. No result from this endpoint is a completed review.
 
 ## Backend flow
@@ -36,7 +38,7 @@ trusted_context = result.context
 public_response = result.summary
 ~~~
 
-Only the summary crosses HTTP. A future generation step can consume the in-memory context immediately. Never rebuild a trusted catalog from a client response. Each call issues fresh review-local references. Preparation does not call Gemini or write a SQLite report.
+Only the summary crosses HTTP. The persistent generation handler consumes the in-memory context immediately. Never rebuild a trusted catalog from a client response. Each call issues fresh review-local references. Preparation does not call Gemini or write a SQLite report.
 
 ## Local requirements and lifecycle
 

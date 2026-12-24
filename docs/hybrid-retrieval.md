@@ -1,6 +1,6 @@
 # Persistent hybrid retrieval
 
-Phase 3E exposes a Python API and a local CLI for an already embedded revision. The [architecture diagram](architecture.md#phases-3d-and-3e-persistent-retrieval) shows the read boundary. Dashboard reviews still use their request-local retriever. The persistent commands are independent of GitHub, Jira and Gemini.
+Phase 3E exposes a Python API and a local CLI for an already embedded revision. The [architecture diagram](architecture.md#phases-3d-and-3e-persistent-retrieval) shows the read boundary. Classic dashboard reviews use their request-local retriever. Indexed dashboard reviews default to Semantic. Saved Hybrid reviews retain their settings. The persistent commands are independent of GitHub, Jira and Gemini.
 
 ## Run locally
 

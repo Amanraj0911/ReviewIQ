@@ -188,6 +188,18 @@ class EndpointTests(Harness):
             self.assertNotIn(private, response.text)
         return response.json()
 
+    def test_preparation_display_fields_do_not_publish_source_or_citations(self):
+        data = self.post()
+        self.assertEqual((data["title"], data["branch"], data["target"]),
+                         ("PAY-7 Update retry", "fix", "main"))
+        self.assertEqual(set(data["changed_paths"]), {"limits.py", "gate.py"})
+        self.assertEqual({(s["side"], s["revision"]) for s in data["source_ranges"]},
+                         {("base", BASE), ("head", HEAD)})
+        for item in data["source_ranges"]:
+            self.assertEqual(set(item), {"side", "path", "revision", "start", "end"})
+            self.assertGreaterEqual(item["end"], item["start"])
+        self.assertEqual(self.client.get("/api/reviews").json(), [])
+
     def test_opt_in_strategies_and_history_compatibility(self):
         original = self.client.post("/api/reviews", json={"source":"fixed"}).json()
         self.factory.assert_not_called()

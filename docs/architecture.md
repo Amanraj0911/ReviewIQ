@@ -5,7 +5,13 @@
 ```mermaid
 flowchart LR
     UI[JavaScript dashboard] --> API[FastAPI]
-    API --> Engine[Python review engine]
+    API --> Engine[Classic Python review engine]
+    API --> Prep[Indexed preparation]
+    Prep --> KB[(PostgreSQL and pgvector)]
+    Prep --> Coverage[Evidence coverage]
+    Coverage --> UI
+    Prep --> Persistent[Consented persistent assessment]
+    Persistent --> Verify
     Engine --> Inputs[Sample, manual input or live import]
     Inputs --> GH[GitHub PR and pinned head tree]
     Inputs --> Jira[Jira Cloud]
@@ -23,7 +29,7 @@ flowchart LR
 
 The browser submits reviews synchronously. GitHub imports check the target and proposed revisions around patch acquisition. Source lookup uses the proposed head SHA and immutable blobs. An inaccessible proposed tree fails the import. Manual inputs and sample sources follow the historical base-source convention. Each new excerpt carries its side and the revision when supplied. A source anchor is a location in a file snapshot. The changed-line anchor is separately located in the PR diff.
 
-Retrieval ranks a bounded selection of files and excerpts using BM25 with optional local embeddings. It can miss relevant files. An accepted quote identifies text and location. Its relevance to the requirement still needs human judgment. The offline HTML embeds the four precomputed sample reports.
+Classic retrieval ranks a bounded selection of files and excerpts using BM25 with optional local embeddings. It can miss relevant files. An accepted quote identifies text and location. Its relevance to the requirement still needs human judgment. The offline HTML embeds the four precomputed sample reports.
 
 ## Phase 3A local database foundation
 
@@ -109,7 +115,7 @@ flowchart TD
     Gate -->|Excluded lines or no chunks| Partial[Report incomplete coverage]
 ```
 
-[Incremental indexing](incremental-indexing.md) runs outside dashboard reviews. Remote acquisition finishes before the first database transaction. A read-only baseline snapshot supplies verified reusable work. The source seal and embedding transaction have independent recovery boundaries. The existing revision metadata stores GitHub tree identity, scope and intentional exclusions. The target owns its rows even when their values match a previous revision.
+[Incremental indexing](incremental-indexing.md) runs on demand for indexed reviews and remains available from the CLI. Remote acquisition finishes before the first database transaction. A read-only baseline snapshot supplies verified reusable work. The source seal and embedding transaction have independent recovery boundaries. The existing revision metadata stores GitHub tree identity, scope and intentional exclusions. The target owns its rows even when their values match a previous revision.
 
 ## Phase 3H.2 revision-aware context
 
@@ -157,7 +163,7 @@ The process shares a lazily initialized CPU model. Each preparation owns its pro
 
 ## Phase 3H.4B persistent RAG review
 
-The [persistent review service](persistent-review.md) invokes preparation internally. The server retains the immutable PR pin and review-scoped catalog. The client can select a PR, retrieval strategy, K and generation consent. It cannot supply the prepared result. The existing dashboard endpoint continues to use its original retrieval and review-v4 prompt.
+The [persistent review service](persistent-review.md) invokes preparation internally. The server retains the immutable PR pin and review-scoped catalog. Direct API clients can select a PR, retrieval strategy, K and generation consent. It cannot supply the prepared result. The existing dashboard endpoint continues to use its original retrieval and review-v4 prompt.
 
 ```mermaid
 flowchart TD
@@ -175,6 +181,14 @@ flowchart TD
 ```
 
 The prompt and validation catalog come from one evidence selection. Source text is never parsed for IDs. The saved report retains both sides of the diff, selected excerpts, validated citations and diagnostics. Its latest-review route requires renewed generation consent and checks the saved repository ID before indexing. The [verification results](persistent-review.md#synthetic-verification) exercise the provider protocol with mocked responses.
+
+## Phase 3H.4C persistent review dashboard
+
+**Classic** remains the initial workflow for GitHub and the only path for samples and JSON. **Use indexed repository context** opts a GitHub PR into the persistent path. The [dashboard](dashboard.md) sends the PR number to preparation or the number and explicit consent to generation. The server owns retrieval defaults, repository identity, pins, source selection, eligibility and validation. Preparation returns selected ranges and counts without source bodies or citable IDs. Generation constructs its own fresh catalog.
+
+A dashboard generation sets `X-ReviewIQ-Single-Attempt: 1`. FastAPI scopes this restriction to the current request using a context variable. The connector caps only Gemini attempts. Other callers retain their configured limits. The browser serializes submissions within one tab and ignores superseded read responses. There is no cross-tab lock or idempotency key.
+
+The history list projects display metadata and counts from stored JSON. It needs no schema migration or provider calls. A persistent latest request sends only fresh consent in its JSON body. The server restores the prior settings and verifies the repository against current inputs. The old report stays immutable under normal retention.
 
 ## Dependency-aware retrieval
 

@@ -236,6 +236,19 @@ class PersistentTests(Harness):
         self.assertEqual(len(self.remote.payloads), 1)
         self.assertFalse(self.history())
 
+    def test_dashboard_consent_caps_gemini_attempts_for_new_and_latest_only(self):
+        original = self.post()
+        latest = "/api/reviews/" + original["id"] + "/latest"
+        self.remote.answer = lambda _: httpx.Response(503)
+        with patch.dict(os.environ, REVIEWIQ_MAX_ATTEMPTS="2", REVIEWIQ_MAX_DELAY="0"):
+            for url, body in [(URL, {"number":7, "use_ai":True}), (latest, {"use_ai":True})]:
+                response = self.client.post(url, json=body, headers={"X-ReviewIQ-Single-Attempt":"1"})
+                self.assertEqual(response.status_code, 502)
+                self.assertEqual(response.json()["provider_error"]["attempts"], 1)
+            self.assertEqual(len(self.remote.payloads), 3)
+            self.assertEqual(self.post(502)["provider_error"]["attempts"], 2)
+        self.assertEqual(len(self.history()), 1)
+
     def test_safe_retry_same_request_single_history_entry(self):
         def connect(data):
             if len(self.remote.payloads) == 1:
@@ -288,6 +301,16 @@ class PersistentTests(Harness):
             self.assertEqual(self.post(500)["code"], "HISTORY_FAILED")
         self.assertEqual(len(self.remote.payloads), 1)
         self.assertFalse(self.history())
+
+    def test_history_summary_keeps_counts_without_copying_evidence(self):
+        original = self.post()
+        record, = self.history()
+        self.assertEqual((record["workflow"], record["status"], record["head"]),
+                         ("persistent", "completed", HEAD))
+        self.assertEqual((record["gaps"], record["issues"], record["unverified"]), (1, 1, 1))
+        self.assertFalse({"checks", "context", "diagnostics", "files"} & record.keys())
+        self.assertEqual(store.lookup(original["id"]), original)
+        self.assertEqual(len(self.remote.payloads), 1)
 
     def test_latest_requires_new_consent_and_preserves_workflow(self):
         saved = self.post(strategy="hybrid", top_k=2)

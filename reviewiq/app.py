@@ -11,7 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import store
 from .resilience import ProviderFailure
-from .connectors import GeminiRequestError, RepositoryMismatch, configured
+from .connectors import GeminiRequestError, RepositoryMismatch, configured, single_generation_attempt
 from .domain import ReviewRequest
 from .engine import ROOT, review, sample
 from .preparation import PreparationError, PreparationService, PrepareRequest
@@ -33,7 +33,13 @@ async def local_only(request: Request, call_next):
             return JSONResponse({"detail":"Send JSON."}, status_code=415)
         if len(await request.body()) > 3_000_000:
             return JSONResponse({"detail":"Maximum request size is 3 MB."}, status_code=413)
-    response = await call_next(request)
+    # A dashboard action authorizes one provider attempt, including on Review Latest.
+    # This opt-in can only tighten the server policy. Keep it local to this request.
+    token = single_generation_attempt.set(request.headers.get("X-ReviewIQ-Single-Attempt") == "1")
+    try:
+        response = await call_next(request)
+    finally:
+        single_generation_attempt.reset(token)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")

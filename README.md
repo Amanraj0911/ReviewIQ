@@ -36,9 +36,19 @@ The sample uses narrow deterministic checks written for this fixture. It demonst
 
 The standalone HTML file is a separate offline walkthrough of four saved sample outputs. It requires no installation. The Python application computes results and supports real inputs.
 
+## Indexed GitHub reviews (Phase 3H.4C)
+
+Open **New review → Import from GitHub and Jira Cloud**. Classic remains the default. Select **Use indexed repository context** to verify changes against the comparison base and PR head. The server uses Semantic retrieval with five results per query and side. The [synthetic benchmark](docs/persistent-benchmark.md) supports this provisional choice for retrieval. Final review accuracy needs separate evaluation.
+
+- **Prepare evidence** reads GitHub and Jira and may store code and vectors locally. It shows changed paths, selected ranges and coverage. All requirements remain unverified. There is no Gemini call or saved review.
+- **Run AI review** requires fresh consent to send ticket information, acceptance criteria, changes and relevant source to Gemini. Charges may apply. Preparation is included. Missing mandatory changes block generation.
+- Follow citations in **Jira requirements** and open **Review details** for scope and limitations. Unverified checks need manual review even with zero gaps. **History** opens stored results. Persistent **Review latest revision** needs fresh consent and retains the original settings.
+
+See the [dashboard walkthrough](docs/dashboard.md) for the CPU environment, offline PR 7 demo, test commands, failure handling and verification checklist. ReviewIQ assists human reviewers. Even a fully cited result cannot guarantee production correctness.
+
 ## Optional local PostgreSQL and pgvector (Phase 3A)
 
-The review dashboard, SQLite history and offline benchmark work with Docker stopped. PostgreSQL is a separate development service for the future repository knowledge base. Phase 3A provides connectivity, extension initialization and an operator health check.
+Classic reviews, SQLite history and the offline benchmark work with Docker stopped. Indexed reviews require the PostgreSQL knowledge base. Phase 3A provides connectivity, extension initialization and an operator health check.
 
 Use Docker Desktop with the Linux engine running (WSL 2 on Windows), Docker Compose with `up --wait` support, and the existing Python virtual environment. From the project root, update that environment with `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
 
@@ -129,11 +139,11 @@ An explicit snapshot command can now generate provenance-checked chunks and norm
 
 ## Persistent semantic search (Phase 3D)
 
-Search an already embedded revision locally with the [Python API and CLI](docs/semantic-search.md). The CPU query encoder uses the same pinned Jina artifacts as the snapshot writer. PostgreSQL ranks verified source chunks by exact cosine distance. Dashboard reviews continue to use request-local retrieval.
+Search an already embedded revision locally with the [Python API and CLI](docs/semantic-search.md). The CPU query encoder uses the same pinned Jina artifacts as the snapshot writer. PostgreSQL ranks verified source chunks by exact cosine distance. Classic reviews continue to use request-local retrieval.
 
 ## Persistent hybrid retrieval (Phase 3E)
 
-Use the [local hybrid API and CLI](docs/hybrid-retrieval.md) to combine BM25, exact Jina cosine search and lexical dependency hints for one embedded revision. Weighted reciprocal rank fusion produces a ranked list with the source lines, branch scores, ranks and contributions for each hit. This independent command uses the Phase 3C CPU environment. The dashboard's existing Hybrid option still operates on request-local excerpts.
+Use the [local hybrid API and CLI](docs/hybrid-retrieval.md) to combine BM25, exact Jina cosine search and lexical dependency hints for one embedded revision. Weighted reciprocal rank fusion produces a ranked list with the source lines, branch scores, ranks and contributions for each hit. This independent command uses the Phase 3C CPU environment. Classic retrieval can still use locally configured request-local embeddings.
 
 ## Incremental repository indexing (Phase 3F)
 
@@ -145,7 +155,7 @@ The [36-query synthetic benchmark](docs/persistent-benchmark.md) measures retrie
 
 ## Revision-aware review context (Phase 3H.2)
 
-The [opt-in Python assembler](docs/review-context.md) verifies PR changes against two sealed snapshots before retrieving supporting evidence for each criterion. Removing a call can also remove the words that brought its file into search results. Changed lines therefore have their own budget and remain visible even when search misses the file. This local API does not run during dashboard reviews or call Gemini.
+The [opt-in Python assembler](docs/review-context.md) verifies PR changes against two sealed snapshots before retrieving supporting evidence for each criterion. Removing a call can also remove the words that brought its file into search results. Changed lines therefore have their own budget and remain visible even when search misses the file. Indexed dashboard reviews use this assembler. The assembler itself makes no Gemini requests.
 
 The [evidence policy](docs/evidence-policy.md) explains when a missing citation or incomplete diff blocks a verdict, how to inspect per-criterion search diagnostics and how to reproduce the isolated CPU checks.
 
@@ -153,7 +163,7 @@ The [evidence policy](docs/evidence-policy.md) explains when a missing citation 
 
 `POST /api/reviews/prepare` accepts a GitHub PR number and optional retrieval settings. It resolves the comparison base, indexes missing GitHub snapshots and reports verified evidence coverage. The [preparation guide](docs/review-preparation.md) includes the local requirements, observed CPU timings, API example and isolated verification commands. A configured request reads GitHub and Jira and can write to the selected PostgreSQL knowledge base. The tests mock both providers and use disposable test projects with retained volumes.
 
-This endpoint performs no Gemini generation and creates no review history entry. The dashboard continues to use the existing review route.
+This endpoint performs no Gemini generation and creates no review history entry. The indexed dashboard uses this route when Gemini is off.
 
 ## Persistent RAG review (Phase 3H.4B)
 
@@ -191,7 +201,7 @@ The Gemini checkbox is off by default. Turning it on sends the ticket, changed c
 
 ## Dependency-aware retrieval
 
-With repository context enabled, ReviewIQ selects up to five excerpts. It uses the existing BM25 index, the Jira description, summary and individual criteria, changed paths, both sides of modified statements, surrounding lines and function names from hunk headers. On GitHub imports, proposed source around edited lines gets first priority. Removed calls can lead to a helper definition even when the proposed code no longer mentions it. Calls to the edited method can lead to its consumers.
+With Classic repository context enabled, ReviewIQ selects up to five excerpts. It uses the existing BM25 index, the Jira description, summary and individual criteria, changed paths, both sides of modified statements, surrounding lines and function names from hunk headers. On GitHub imports, proposed source around edited lines gets first priority. Removed calls can lead to a helper definition even when the proposed code no longer mentions it. Calls to the edited method can lead to its consumers.
 
 ReviewIQ avoids overlapping ranges and limits each likely test file to one excerpt. Missing changed files and incomplete coverage produce warnings. A symbol match is a heuristic. Names can coincide across unrelated modules, and the available files may omit a dependency. A cited quotation still has to pass the separate evidence checks.
 
@@ -246,7 +256,7 @@ Google documents the [generateContent REST fields](https://aistudio.google.com/a
    ~~~
 
 2. Refresh the dashboard and open **Connections**. Check that local Gemini diagnostics are enabled and verify the configured repository. To use BM25, leave `EMBEDDING_MODEL_DIR` unset or empty.
-3. Open **New review**, select **Import from GitHub and Jira Cloud**, enter the PR number and enable repository context. Select Gemini only if you have permission to send the data. Choose **Run review**. An existing GitHub report with a verified repository ID and both options enabled also supports **Review latest revision**. This fetches current inputs and calls Gemini again.
+3. Open **New review**, select **Import from GitHub and Jira Cloud**, enter the PR number, leave indexed context off and enable Classic repository context. With permission to send the data and incur charges, select Gemini and choose **Run AI review**. An existing GitHub report with a verified repository ID and both options enabled also supports **Review latest revision**. This fetches current inputs and calls Gemini again.
 4. Expand **Review diagnostics**. Check for `review-v4` and the unique evidence line count and compare the model, head SHA, criteria, retrieval mode and excerpts with the earlier report. Compare accepted, rejected, missing and model-reported unknown counts. Under **Repository retrieval**, check for `dependency-aware-v1`. Open S1–S5 where available to compare each excerpt with its selection reasons. Inspect each requirement and follow every quotation. Check whether the proposed control flow supports the explanation. Review summary placement codes separately from evidence rejections.
 5. Stop the server with Ctrl+C, set `$env:REVIEWIQ_DIAGNOSTICS = "0"`, and restart. For a persistent change, edit the setting in your local `.env` and restart in a shell without an overriding process setting.
 
@@ -271,16 +281,16 @@ Only completed Gemini reviews have a diagnostics panel when capture is enabled. 
 | reviewiq/store.py | SQLite storage for the most recent 30 reports and up to 500 cached source blobs keyed by repository and blob SHA |
 | web/ | Browser dashboard built with plain JavaScript and CSS |
 
-The default path needs no vector service. For optional hybrid retrieval, install sentence-transformers in the virtual environment and provide a trusted, locally downloaded compatible model via EMBEDDING_MODEL_DIR. Embeddings are recalculated per request. The hybrid path has not been tested with a real model.
+The Classic path needs no vector service. For optional hybrid retrieval, install sentence-transformers in the virtual environment and provide a trusted, locally downloaded compatible model via EMBEDDING_MODEL_DIR. Embeddings are recalculated per request. The hybrid path has not been tested with a real model.
 
 ### Constraints to know
 
 - A live import compares base and head SHAs before and after reading the changed files. It rejects patchless or incomplete diffs, more than 40 changed files and more than 80,000 patch characters.
-- Live retrieval reads the pinned PR head and considers up to 30 supported source files of at most 60 KB each. Eligible changed paths come first, with ties ordered by path overlap and then path. It returns up to five non-overlapping excerpts. Sample and manual source files represent historical base context. Windows contain complete lines and are capped at 3,500 characters. Longer individual lines are skipped.
+- Classic GitHub retrieval reads the pinned PR head and considers up to 30 supported source files of at most 60 KB each. Eligible changed paths come first, with ties ordered by path overlap and then path. It returns up to five non-overlapping excerpts. Sample and manual source files represent historical base context. Windows contain complete lines and are capped at 3,500 characters. Longer individual lines are skipped.
 - Open **History** to view the stored result. **Review latest revision** fetches the current PR and Jira ticket for that saved GitHub review, checks the configured repository name and its GitHub ID, and saves a new result. Reports created before repository IDs were stored support viewing and export. Historical replay would require a complete immutable input set.
 - A proposed diff reference can point to an unchanged context row. A removal alone cannot establish the new behavior. If the proposed code is absent, inspect the change manually.
 - History, cached code and exported JSON contain plaintext. Close the app and remove the local .data directory to clear stored reviews and cached sources. Exported reports are separate.
-- The local prototype uses synchronous requests, FastAPI, JavaScript and SQLite. Phase 2 added opt-in diagnostics, structured Gemini assessments, verified line references, inline and summary findings, dependency-aware retrieval, a labeled benchmark and bounded provider retries. Phase 3 adds separate PostgreSQL indexing and retrieval commands. The hosted stack is described in the [architecture](docs/architecture.md#planned-hosted-architecture).
+- The local prototype uses synchronous requests, FastAPI, JavaScript and SQLite. Phase 2 added opt-in diagnostics, structured Gemini assessments, verified line references, inline and summary findings, dependency-aware retrieval, a labeled benchmark and bounded provider retries. Phase 3 adds PostgreSQL indexing, retrieval commands and opt-in indexed reviews. The hosted stack is described in the [architecture](docs/architecture.md#planned-hosted-architecture).
 
 ## Tests
 
@@ -291,6 +301,8 @@ python -m unittest discover -s tests -v
 python make_demo.py
 node tests/demo.test.cjs
 ~~~
+
+The [indexed dashboard checks](docs/dashboard.md#reproduce-verification) run Node Playwright against an isolated server with synthetic PRs and temporary history.
 
 The backend suite includes offline benchmark, scoring and recovery tests. It uses simulated providers and temporary storage. The Node test checks rendering and interactions in a minimal DOM. To test both dashboard entry points in a browser, build the demo above and install the optional test tools in the active virtual environment.
 
@@ -330,7 +342,7 @@ From the repository root, run the paired offline retrieval benchmark using the e
 .\.venv\Scripts\python.exe -B -m benchmark.run --mode offline --out benchmark-results
 ~~~
 
-The 12 labeled C#, Python and JavaScript scenarios use the same proposed snapshots for both arms. Offline mode measures retrieval. Mock mode exercises validation with scripted abstentions. The recovered live comparison measured Gemini on all 12 scenarios under each strategy, with 20 labeled criteria per arm. In the dashboard, “BM25” and “Hybrid” describe the scoring mode within dependency-aware retrieval. The legacy BM25 strategy is available in the benchmark.
+The 12 labeled C#, Python and JavaScript scenarios use the same proposed snapshots for both arms. Offline mode measures retrieval. Mock mode exercises validation with scripted abstentions. The recovered live comparison measured Gemini on all 12 scenarios under each strategy, with 20 labeled criteria per arm. In Classic reports, “BM25” and “Hybrid” describe the scoring mode within dependency-aware retrieval. The legacy BM25 strategy is available in the benchmark.
 
 | Live metric | Legacy BM25 | Dependency-aware-v1 |
 | --- | ---: | ---: |
@@ -349,6 +361,6 @@ All 64 submitted evidence references identified catalog entries. Both arms still
 | `REVIEWIQ_MAX_DELAY` | 8 | 0–60 seconds per backoff |
 | `REVIEWIQ_TIMEOUT` | 45 | More than 0 and at most 300 seconds per operation |
 
-The dashboard reports the provider, upstream status when available and an action for authentication, permission, quota, rate-limit, request, timeout or server errors. Temporary failures use exponential backoff with jitter within both delay and time budgets. A Gemini timeout after possible delivery warrants checking usage before another generation. Configure a single attempt to disable automatic generation retries.
+The dashboard reports the provider, upstream status when available and an action for authentication, permission, quota, rate-limit, request, timeout or server errors. Temporary failures use exponential backoff with jitter within both delay and time budgets. A Gemini timeout after possible delivery warrants checking usage before another generation. Dashboard requests cap Gemini at one attempt. Direct API clients can opt into the same limit with the `X-ReviewIQ-Single-Attempt: 1` header.
 
 The benchmark writes recoverable JSON checkpoints and pairs the arms on shared completed cases. The Phase 2 recovery is complete. Keep local observations and generated reports under the ignored `benchmark-results/` directory. Rescoring requires no provider access. A future live recovery requires a fresh authorized request budget. See the [checkpoint and recovery commands](benchmark/README.md#recover-a-failed-or-interrupted-live-run).

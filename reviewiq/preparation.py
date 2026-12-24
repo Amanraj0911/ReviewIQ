@@ -163,7 +163,12 @@ def _summary(ctx, pin, indexing, timings, model_state):
         warnings.update(set(availability["reason_codes"]) - {
             "HEAD_AVAILABLE", "MANDATORY_COMPLETE", "CANDIDATES_UNASSESSED", "SUPPORT_AVAILABLE"})
     status = {"complete": "prepared", "incomplete": "incomplete", "degraded": "degraded"}[availability["scope"]]
+    # Show the scope of a preparation without returning source, model inputs or citable IDs.
+    windows = [{k:window[k] for k in ("side", "path", "start", "end", "revision")}
+               for window in ctx.catalog.excerpts]
     return dict(status=status, repository=dict(provider="github", external_id=pin.repository_id, name=ctx.pr.repo),
+                title=pin.title, branch=pin.branch, target=pin.target, source_ranges=windows,
+                changed_paths=[file.path for file in ctx.pr.files],
                 number=pin.number, target_tip=pin.target_tip, comparison_base=ctx.pr.base, head=pin.head,
                 issue=ctx.pr.key, criteria=report["criteria"], indexing=indexing, model=model_state,
                 retrieval=dict(strategy=availability["strategy"], top_k=availability["top_k"],

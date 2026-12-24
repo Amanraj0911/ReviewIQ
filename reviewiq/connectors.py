@@ -1,14 +1,18 @@
 """Read-only adapters. Network destinations are controlled by local configuration."""
 import base64
+from contextvars import ContextVar
+from dataclasses import replace
 import os
 import re
 from pathlib import PurePosixPath
 
 
-from .resilience import request
+from .resilience import RetryPolicy, request
 from .domain import PullRequest
 from .index import terms
 from .store import cached_blob
+
+single_generation_attempt = ContextVar("single_generation_attempt", default=False)
 
 
 def diagnostics_enabled():
@@ -203,7 +207,9 @@ def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, b
     model = os.getenv("GEMINI_MODEL", "")
     if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
         raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
+    policy = replace(RetryPolicy.configured(), attempts=1) if single_generation_attempt.get() else None
     response = request(client,"Gemini","POST",f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                           policy=policy,
                            metadata=metadata,budget=budget,on_failure=on_failure,headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
                            max_bytes=1048576 if strict_response else None,
                            json=generation_body(prompt, schema, max_output_tokens))

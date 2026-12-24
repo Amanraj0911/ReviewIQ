@@ -5,6 +5,7 @@ import math
 from . import hybrid, semantic
 from .chunking import Budget
 from .embeddings import EmbeddingError
+from .evidence_policy import EvidenceError
 from .knowledge import KnowledgeError, validate_chunk
 from .postgres import DatabaseUnavailable
 
@@ -110,7 +111,12 @@ def collect(config, provider, pr, sources, hunks, options):
                     "Incomplete embedding coverage for this revision, strategy and model.": "incomplete_coverage",
                 }.get(str(exc), "retrieval_unavailable")
             else:
-                hits = _verified_hits(result, pr, sha, sources[side], queries.identity, options)
+                try:
+                    hits = _verified_hits(result, pr, sha, sources[side], queries.identity, options)
+                except KnowledgeError as exc:
+                    search["status"] = "invalid_provenance"
+                    raise EvidenceError("INVALID_PROVENANCE", "Unverified supporting evidence.",
+                                        attempted=searches, criterion=i, side=side, revision=sha) from exc
                 search.update(status="ok" if hits else "empty", hits=hits)
     return dict(options=asdict(options), searches=searches, encoded=len(queries.cache),
                 model=asdict(queries.identity))

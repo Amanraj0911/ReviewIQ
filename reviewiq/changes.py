@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from .domain import HEADER, parse_patch
+from .evidence_policy import EvidenceError
 from .index import source_lines
 from .knowledge import KnowledgeError, git_path
 
@@ -27,36 +28,46 @@ def _verify_patch(patch, number, old_path, lines):
     path = patch.path
     before = lines["base"].get(old_path, [])
     after = lines["head"].get(path, [])
-    rows = parse_patch(patch)["rows"]
+    try:
+        rows = parse_patch(patch)["rows"]
+    except ValueError as error:
+        raise EvidenceError("INVALID_DIFF", "Invalid unified patch.", file_number=number,
+                            path=path) from error
     old = new = pos = 0
     hunks = []
     while pos < len(rows):
         coords = tuple(map(int, HEADER.fullmatch(rows[pos]["text"]).groups("1")))
         a, removed, b, added = coords
+        location = dict(file_number=number, hunk=len(hunks)+1, base_path=old_path, head_path=path,
+                        old_start=a, old_count=removed, new_start=b, new_count=added)
         # A zero-length interval starts *after* the indicated line.
         left, right = a - int(removed > 0), b - int(added > 0)
         if (left + removed > len(before) or right + added > len(after)
                 or before[old:left] != after[new:right]):
-            raise KnowledgeError("Patch coordinates or unchanged gap conflict with snapshots.")
+            raise EvidenceError("INVALID_PROVENANCE", "Patch coordinates or gap conflict.", **location)
         pos += 1
         changes = []
         while pos < len(rows) and rows[pos]["kind"] != "hunk":
             row = rows[pos]
             if row["old"] is not None and before[row["old"]-1] != row["text"]:
-                raise KnowledgeError("Patch conflicts with original source.")
+                raise EvidenceError("INVALID_PROVENANCE", "Patch conflicts with original source.",
+                                    side="base", line=row["old"], **location)
             if row["new"] is not None and after[row["new"]-1] != row["text"]:
-                raise KnowledgeError("Patch conflicts with proposed source.")
+                raise EvidenceError("INVALID_PROVENANCE", "Patch conflicts with proposed source.",
+                                    side="head", line=row["new"], **location)
             if row["kind"] == "del":
                 changes.append(("base", old_path, row["old"]))
             elif row["kind"] == "add":
                 changes.append(("head", path, row["new"]))
             pos += 1
         if not changes:
-            raise KnowledgeError("Expected a changed line in every hunk.")
+            raise EvidenceError("INVALID_DIFF", "Expected a changed line in every hunk.", **location)
         hunks.append(Hunk(number, len(hunks)+1, old_path, path, *coords, tuple(changes)))
         old, new = left + removed, right + added
     if before[old:] != after[new:]:
-        raise KnowledgeError("Patch omits source changes after the last hunk.")
+        raise EvidenceError("INVALID_PROVENANCE", "Patch omits source changes after the last hunk.",
+                            file_number=number, base_path=old_path, head_path=path,
+                            old_start=old+1, new_start=new+1)
     return hunks
 
 

@@ -147,6 +147,8 @@ The [36-query synthetic benchmark](docs/persistent-benchmark.md) measures retrie
 
 The [opt-in Python assembler](docs/review-context.md) verifies PR changes against two sealed snapshots before retrieving supporting evidence for each criterion. Removing a call can also remove the words that brought its file into search results. Changed lines therefore have their own budget and remain visible even when search misses the file. This local API does not run during dashboard reviews or call Gemini.
 
+The [evidence policy](docs/evidence-policy.md) explains when a missing citation or incomplete diff blocks a verdict, how to inspect per-criterion search diagnostics and how to reproduce the isolated CPU checks.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

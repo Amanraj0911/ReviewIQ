@@ -2,6 +2,7 @@
 from collections import Counter
 from dataclasses import asdict, dataclass
 from itertools import groupby, zip_longest
+import re
 from types import MappingProxyType
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from .context_retrieval import Retrieval, collect
 from .domain import PullRequest
 from .embeddings import EmbeddingError, Provider
 from .evidence import Catalog, Line, MARKERS, MAX_CATALOG_LINES, reference_id
+from .evidence_policy import EvidenceError, availability
 from .index import MAX_CHARS, MAX_LINES
 from .knowledge import KnowledgeError, transaction
 from .postgres import DatabaseConfig, DatabaseUnavailable
@@ -37,15 +39,25 @@ class ReviewContext:
     pr: PullRequest
     catalog: Catalog
     report: dict
+    mandatory_complete: bool  # Keep the validation gate independent of mutable diagnostics.
 
     def resolve(self, ref):
         """Resolve only the immutable lines issued by this assembly."""
         line = self.catalog.entries.get(ref) if isinstance(ref, str) else None
-        if not line or reference_id(self.catalog.review_id, line) != ref:
+        if (not line or self.catalog.review_id != self.report["review_id"]
+                or reference_id(self.catalog.review_id, line) != ref):
             return None, "INVALID_EVIDENCE_ID"
-        if (line.repo != self.pr.repo or line.repository_id != self.pr.repository_id
-                or line.revision != getattr(self.pr, line.side)):
+        if line.repo != self.pr.repo or line.repository_id != self.pr.repository_id:
+            return None, "SOURCE_MISMATCH"
+        if line.side not in ("base", "head") or line.revision != getattr(self.pr, line.side):
             return None, "REVISION_MISMATCH"
+        if line.source_type == "diff":
+            prefix, kind = ("R", "del") if line.side == "base" else ("D", "add")
+            if line.kind != kind or not re.fullmatch(prefix + r"[1-9]\d*", line.id):
+                return None, "INVALID_SOURCE_ROLE"
+        elif (line.source_type != "repository" or line.kind not in ("same", "excerpt")
+              or not re.fullmatch(r"S[1-9]\d*", line.id)):
+            return None, "INVALID_SOURCE_ROLE"
         return line, None
 
 
@@ -56,15 +68,21 @@ def _snapshots(config, pr):
         repo = kb.repository(pr.repository_id)
         if (not repo or repo["external_id"] != pr.repository_id or repo["provider"] != "github"
                 or f"{repo['owner']}/{repo['name']}".casefold() != pr.repo.casefold()):
-            raise KnowledgeError("Repository identity mismatch.")
+            raise EvidenceError("INVALID_PROVENANCE", "Repository identity mismatch.")
         sources = {}
         for side in ("base", "head"):
             sha = getattr(pr, side)
             rev = kb.revision(repo["id"], sha)
-            if (not rev or rev["repository_id"] != repo["id"] or rev["sha"] != sha
-                    or rev["status"] != "complete"):
-                raise KnowledgeError(f"Unavailable or unsealed {side} revision.")
-            sources[side] = kb.sealed_sources(rev["id"])
+            if not rev or rev["status"] != "complete":
+                raise EvidenceError("SNAPSHOT_UNAVAILABLE", f"Unavailable or unsealed {side} revision.",
+                                    side=side, revision=sha)
+            if rev["repository_id"] != repo["id"] or rev["sha"] != sha:
+                raise EvidenceError("INVALID_PROVENANCE", "Revision mismatch.", side=side, revision=sha)
+            try:
+                sources[side] = kb.sealed_sources(rev["id"])
+            except KnowledgeError as exc:
+                raise EvidenceError("SNAPSHOT_UNAVAILABLE", "Missing or incomplete sealed source manifest.",
+                                    side=side, revision=sha) from exc
     return sources
 
 
@@ -115,20 +133,25 @@ class _Selection:
 
     def support(self, searches):
         # Rank first, then one line per criterion and side per turn within that rank.
+        for search in searches:
+            search.update(reused_lines=0, exclusions=Counter())
         for rank in range(max((len(s["hits"]) for s in searches), default=0)):
             queues = []
             for search in searches:
                 if rank < len(search["hits"]):
                     hit = search["hits"][rank]
-                    queues.append(_coordinates(search["side"], hit))
-            for turn in zip_longest(*queues):
-                for key in turn:
+                    queues.append((search, _coordinates(search["side"], hit)))
+            for turn in zip_longest(*(coords for _, coords in queues)):
+                for (search, _), key in zip(queues, turn):
                     if key is None:
                         continue
                     if key in self.selected:
                         self.overlaps[key[0]] += 1
+                        search["reused_lines"] += 1
                     else:
-                        self.reserve(key[0], [key])
+                        reason = self.reserve(key[0], [key])
+                        if reason:
+                            search["exclusions"][reason] += 1
 
 
 def _coordinates(side, hit):
@@ -197,9 +220,22 @@ def _link_hits(searches, refs):
 
 
 def assemble(pr: PullRequest, config: DatabaseConfig, provider: Provider, *,
-             retrieval=Retrieval(), budget=ContextBudget(), previous_paths=None, review_id=None):
+             retrieval=Retrieval(), budget=ContextBudget(), previous_paths=None, review_id=None,
+             diagnostics=None):
     """Prepare a new review from pinned, preindexed data. Ignore request-local sources."""
     pr = PullRequest.model_validate(pr.model_dump(exclude={"sources"}))
+    try:
+        result = _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id)
+    except (KnowledgeError, DatabaseUnavailable) as exc:
+        if diagnostics is not None:
+            diagnostics["availability"] = availability(pr, retrieval, failure=exc)
+        raise
+    if diagnostics is not None:
+        diagnostics["availability"] = result.report["availability"]
+    return result
+
+
+def _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id):
     for sha in (pr.base, pr.head):
         validate_request(pr.repository_id, sha, pr.criteria[0], retrieval.top_k, None)
     pr.base, pr.head = pr.base.lower(), pr.head.lower()
@@ -249,4 +285,5 @@ def assemble(pr: PullRequest, config: DatabaseConfig, provider: Provider, *,
                       k.startswith("surrounding/") for k in selection.excluded),
                   support_complete=support_complete,
                   complete=changes_complete and support_complete and not pr.limitations)
-    return ReviewContext(pr, catalog, report)
+    report["availability"] = availability(pr, retrieval, report=report, catalog=catalog)
+    return ReviewContext(pr, catalog, report, changes_complete)

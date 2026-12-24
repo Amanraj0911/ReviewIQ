@@ -308,9 +308,13 @@ def validate(pr, files, context, raw, *, diagnostics=None, expected_side=None, c
     return _validate(pr, files, context, raw, diagnostics, expected_side, catalog)
 
 
-def validate_persistent(assembled, raw, *, diagnostics=None):
-    """Opt-in offline validation against a trusted, in-memory two-revision catalog."""
-    if not assembled.report["changes_complete"]:
+def validate_persistent(assembled, raw, *, diagnostics=None, on_incomplete="raise"):
+    """Keep the strict default or return explained Unknowns on incomplete changes."""
+    if on_incomplete not in ("raise", "unknown"):
+        raise ValueError("Expected on_incomplete to be raise or unknown.")
+    if diagnostics is not None:
+        diagnostics["availability"] = assembled.report["availability"]
+    if not assembled.mandatory_complete and on_incomplete == "raise":
         raise ValueError("Incomplete mandatory evidence.")
     files = [parse_patch(patch) for patch in assembled.pr.files]
     return _validate(assembled.pr, files, [], raw, diagnostics, None, assembled.catalog, assembled)
@@ -333,12 +337,15 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
     rejected, seen = 0, set()
     reported, explicit_unknown, superseded = set(), set(), set()
     details, breakdown = [], {}
+    rejection_codes = {}
 
     def reject(stage, code, info, extra=()):
         nonlocal rejected
         rejected += 1
         if diagnostics is None:
             return
+        if assembled is not None and criterion is not None:
+            rejection_codes.setdefault(criterion, set()).add(code)
         breakdown[code] = breakdown.get(code, 0) + 1
         if len(details) < MAX_REJECTION_DETAILS:
             detail = dict(assessment_index=index, criterion=criterion, stage=stage, code=code, **info)
@@ -380,6 +387,9 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
                 continue
             explicit_unknown.add(a.criterion)
             accepted[a.criterion] = a.model_dump()
+            continue
+        if assembled is not None and not assembled.mandatory_complete:
+            reject("evidence", "MANDATORY_INCOMPLETE", field_info(item, "evidence"))
             continue
         verified = []
         for ref in a.evidence:
@@ -428,6 +438,10 @@ def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, asse
                            breakdown=breakdown, rejections=details, omitted=rejected-len(details),
                            summary_findings=[dict(criterion=f["criterion"], code=f["placement_reason"])
                                              for f in findings if f["placement"] == "summary"])
+        if assembled is not None:
+            from .evidence_policy import outcomes
+            diagnostics["outcomes"] = outcomes(len(pr.criteria), accepted, explicit_unknown,
+                                                reported, rejection_codes)
     return checks, findings, rejected
 
 

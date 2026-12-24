@@ -127,6 +127,10 @@ The suites generate their own database credentials and retain their named test v
 
 An explicit snapshot command can now generate provenance-checked chunks and normalized local vectors. The CPU path uses the pinned Jina code model through ONNX Runtime in a separate virtual environment. Source sealing and embedding readiness have independent checks. A repeat of a ready snapshot skips generation. Ordinary reviews retain their existing BM25 and dependency-aware paths. See the [setup, snapshot format and verification commands](docs/local-embeddings.md).
 
+## Persistent semantic search (Phase 3D)
+
+Search an already embedded revision locally with the [Python API and CLI](docs/semantic-search.md). The CPU query encoder uses the same pinned Jina artifacts as the snapshot writer. PostgreSQL ranks verified source chunks by exact cosine distance. Dashboard reviews continue to use request-local retrieval.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

@@ -1,7 +1,6 @@
 """Process one bounded, explicitly supplied snapshot with a local provider."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 
@@ -63,8 +62,7 @@ def process(config, data, provider: Provider, budget=Budget(), batch_size=8):
     files = manifest(data)
     revision = seal(config, data, files)
     identity = provider.identity
-    strategy = "lines-v1/" + json.dumps([budget.target, budget.maximum, budget.overlap, identity.tokenizer],
-                                         separators=(",", ":"))
+    strategy = budget.strategy(identity.tokenizer)
     blank = [i for i, row in enumerate(files.values()) if not row["content"].strip()]
     excluded, generated, expected = [], 0, 0
     with transaction(config) as kb:
@@ -130,8 +128,7 @@ def main():
         config = DatabaseConfig.from_env()
         if not config:
             raise KnowledgeError("PostgreSQL is not configured.")
-        budget = Budget(*(int(os.getenv("REVIEWIQ_CHUNK_"+key, default))
-                          for key, default in (("TARGET","384"),("MAX","512"),("OVERLAP","64"))))
+        budget = Budget.from_env()
         provider = LocalProvider.configured(budget.maximum)
         result = process(config, json.loads(args.manifest.read_text(encoding="utf8"), object_pairs_hook=unique_fields), provider,
                          budget, provider.batch_size)

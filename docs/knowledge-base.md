@@ -78,7 +78,7 @@ erDiagram
 | `schema_migrations` | Version is the primary key. Each applied file has a name, SHA-256 checksum and timestamp. |
 | `embedding_coverage` | Migration 002. A completed writer records the expected positive chunk count for one revision, strategy and model. Readers verify the actual counts before using the marker. |
 
-Primary and unique keys create B-tree indexes. The schema uses variable-dimension `vector` storage. Future similarity queries must select one compatible model ID. Once a model and metric are chosen, an expression index can cast to a fixed dimension with a partial predicate for that model. No vector search index is created in this phase.
+Primary and unique keys create B-tree indexes. The schema uses variable-dimension `vector` storage. [Phase 3D semantic search](semantic-search.md) selects one compatible model ID and computes exact cosine distances over the scoped vectors.
 
 ## Source identity and provenance
 

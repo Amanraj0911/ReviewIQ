@@ -57,9 +57,11 @@ def validate_chunk(source, start, end, content):
 
 
 @contextmanager
-def transaction(config):
+def transaction(config, *, read_only=False):
     """All operations in this block commit or roll back together."""
     with connection(config) as conn:
+        if read_only:
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         conn.row_factory = dict_row
         conn.execute("SET LOCAL search_path TO reviewiq_kb, public")
         # Refuse to operate before schema initialization.
@@ -181,6 +183,11 @@ class KnowledgeStore:
             ON CONFLICT (name,version,dimensions,config) DO UPDATE SET name=excluded.name RETURNING id""",
                         (name, version, dimensions, json_object(config)))
 
+    def model(self, name, version, dimensions, config):
+        return self._one("""SELECT id, name, version, dimensions FROM embedding_models
+            WHERE name=%s AND version=%s AND dimensions=%s AND config=%s""",
+                         (name, version, dimensions, json_object(config)))
+
     def put_embedding(self, chunk_id, model_id, values):
         if (not isinstance(values, (list, tuple)) or not values or
                 not all(type(x) in (float, int) and abs(x) <= 3.4028234663852886e38 and math.isfinite(x)
@@ -216,6 +223,31 @@ class KnowledgeStore:
             WHERE revision_id=%s AND strategy=%s AND model_id=%s""", (revision_id, strategy, model_id))
         return bool(row and self.eligible(revision_id) and self.embedding_counts(
             revision_id, strategy, model_id) == (row["chunk_count"], row["chunk_count"]))
+
+    def cosine_matches(self, revision_id, strategy, model_id, vector, limit, path):
+        if not self.embedding_ready(revision_id, strategy, model_id):
+            raise KnowledgeError("Incomplete embedding coverage for this revision, strategy and model.")
+        # Check every vector before filtering. <#> returns the negative inner product.
+        valid = self._one("""
+            SELECT bool_and(norm_squared > 0 AND norm_squared < 'Infinity'::float8) AS ok
+            FROM (
+                SELECT -(e.embedding <#> e.embedding) AS norm_squared
+                FROM source_files f JOIN chunks c ON c.file_id=f.id
+                JOIN chunk_embeddings e ON e.chunk_id=c.id
+                WHERE f.revision_id=%s AND c.strategy=%s AND e.model_id=%s
+            ) AS norms""", (revision_id, strategy, model_id))
+        if not valid["ok"]:
+            raise KnowledgeError("Invalid or zero stored embedding.")
+        return self._execute("""
+            SELECT c.id AS chunk_id, f.path, c.start_line, c.end_line, c.content AS text,
+                   f.content AS source, e.embedding <=> %s::vector AS distance
+            FROM source_files f JOIN chunks c ON c.file_id=f.id
+            JOIN chunk_embeddings e ON e.chunk_id=c.id
+            WHERE f.revision_id=%s AND c.strategy=%s AND e.model_id=%s
+              AND f.path=COALESCE(%s::text, f.path)
+            ORDER BY distance, f.path, c.start_line, c.end_line, c.ordinal, c.id
+            LIMIT %s""", (json.dumps(vector, allow_nan=False), revision_id, strategy, model_id,
+                          path, limit)).fetchall()
 
     def record_coverage(self, revision_id, strategy, model_id, count):
         self.lock_revision(revision_id)

@@ -1,5 +1,7 @@
 """Deterministic whole-line chunks. The caller supplies the actual tokenizer."""
 from dataclasses import dataclass
+import json
+import os
 from pathlib import PurePosixPath
 import re
 
@@ -17,6 +19,16 @@ class Budget:
         if (any(type(x) is not int for x in (self.target, self.maximum, self.overlap))
                 or not 0 <= self.overlap < self.target <= self.maximum <= 512):
             raise ValueError("Invalid chunk token limits.")
+
+    @classmethod
+    def from_env(cls):
+        return cls(target=int(os.getenv("REVIEWIQ_CHUNK_TARGET", "384")),
+                   maximum=int(os.getenv("REVIEWIQ_CHUNK_MAX", "512")),
+                   overlap=int(os.getenv("REVIEWIQ_CHUNK_OVERLAP", "64")))
+
+    def strategy(self, tokenizer):
+        settings = [self.target, self.maximum, self.overlap, tokenizer]
+        return "lines-v1/" + json.dumps(settings, separators=(",", ":"))
 
 
 @dataclass(frozen=True)

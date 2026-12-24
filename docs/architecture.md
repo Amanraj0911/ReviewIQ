@@ -111,6 +111,29 @@ flowchart TD
 
 [Incremental indexing](incremental-indexing.md) runs outside dashboard reviews. Remote acquisition finishes before the first database transaction. A read-only baseline snapshot supplies verified reusable work. The source seal and embedding transaction have independent recovery boundaries. The existing revision metadata stores GitHub tree identity, scope and intentional exclusions. The target owns its rows even when their values match a previous revision.
 
+## Phase 3H.2 revision-aware context
+
+The [opt-in assembler](review-context.md) reads two sealed manifests in one read-only snapshot and verifies the supplied patch against both. It reserves changed hunks before selecting nearby lines or criterion-specific supporting hits. Each persistent search checks its own coverage in a read-only transaction. The assembler checks returned scope and text against the original manifests before issuing review-local line IDs.
+
+```mermaid
+flowchart LR
+    P[PullRequest with pinned base and head] --> V[Verify both sides of every hunk]
+    S[Sealed source maps] --> V
+    V --> M[Reserve changed lines]
+    M --> N[Bound surrounding context]
+    P --> Q[Criteria with shared query vectors]
+    Q --> B[Base search]
+    Q --> H[Head search]
+    B --> C[Check scope and full lines]
+    H --> C
+    S --> C
+    N --> A[Allocate unique lines by side]
+    C --> A
+    A --> E[Catalog and coverage report]
+```
+
+The engine can validate scripted references from this in-memory catalog. The dashboard, generation path, saved reports and request-local retriever retain their existing contracts.
+
 ## Dependency-aware retrieval
 
 The retrieval strategy is versioned independently of the Gemini prompt. `dependency-aware-v1` selects the same excerpts for the previous `review-v3` and current `review-v4` prompt formats. Catalog construction happens after ranking. Both the lexical and optional local embedding paths use the same final selection rules.

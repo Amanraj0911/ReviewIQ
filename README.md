@@ -143,6 +143,10 @@ The [indexing CLI and Python API](docs/incremental-indexing.md) accept a complet
 
 The [36-query synthetic benchmark](docs/persistent-benchmark.md) measures retrieval and indexing separately from the [Phase 2 Gemini verdict benchmark](docs/phase-2-benchmark.md). Across 16 held-out queries with evidence, semantic search and default hybrid both reached 93.75% macro recall at five. Semantic had higher MRR at five (.846 vs .771), while hybrid had higher recall at three (.906 vs .823). Both returned five irrelevant chunks for each of two held-out queries without evidence. These small local experiments leave live reviews and production defaults unchanged.
 
+## Revision-aware review context (Phase 3H.2)
+
+The [opt-in Python assembler](docs/review-context.md) verifies PR changes against two sealed snapshots before retrieving supporting evidence for each criterion. Removing a call can also remove the words that brought its file into search results. Changed lines therefore have their own budget and remain visible even when search misses the file. This local API does not run during dashboard reviews or call Gemini.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.

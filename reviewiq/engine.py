@@ -305,15 +305,29 @@ def place_finding(check, draft, additions, resolve):
 
 
 def validate(pr, files, context, raw, *, diagnostics=None, expected_side=None, catalog=None):
+    return _validate(pr, files, context, raw, diagnostics, expected_side, catalog)
+
+
+def validate_persistent(assembled, raw, *, diagnostics=None):
+    """Opt-in offline validation against a trusted, in-memory two-revision catalog."""
+    if not assembled.report["changes_complete"]:
+        raise ValueError("Incomplete mandatory evidence.")
+    files = [parse_patch(patch) for patch in assembled.pr.files]
+    return _validate(assembled.pr, files, [], raw, diagnostics, None, assembled.catalog, assembled)
+
+
+def _validate(pr, files, context, raw, diagnostics, expected_side, catalog, assembled=None):
     if not isinstance(raw, list):
         raise ValueError("Invalid review format. Expected a list of assessments.")
     additions = {f["path"]: {r["new"] for r in f["rows"] if r["kind"] == "add"} for f in files}
-    sources = evidence_index(pr, files, context)
+    sources = evidence_index(pr, files, context) if assembled is None else {}
     originals, drafts, accepted = {}, {}, {}
     # Only local fixture checks and explicit legacy callers use the old object contract.
     model = LegacyAssessment if catalog is None else Assessment
 
     def resolve(ref_id):
+        if assembled is not None:
+            return assembled.resolve(ref_id)
         return resolve_id(ref_id, catalog, pr, sources, originals, expected_side)
 
     rejected, seen = 0, set()

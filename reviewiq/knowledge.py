@@ -212,6 +212,15 @@ class KnowledgeStore:
         return {row["path"]: row["content"] for row in self._execute(
             "SELECT path, content FROM source_files WHERE revision_id=%s", (revision_id,))}
 
+    def sealed_sources(self, revision_id):
+        """Read in the caller's snapshot, independently of embedding readiness."""
+        run = self._one("""SELECT file_count FROM indexing_runs
+            WHERE revision_id=%s AND status='complete'""", (revision_id,))
+        sources = self.source_map(revision_id)
+        if not run or run["file_count"] != len(sources):
+            raise KnowledgeError("Missing or incomplete sealed source manifest.")
+        return sources
+
     def covered_model(self, revision_id, strategy):
         return self._one("""SELECT model_id FROM embedding_coverage
             WHERE revision_id=%s AND strategy=%s ORDER BY model_id LIMIT 1""",

@@ -6,6 +6,7 @@ import re
 from types import MappingProxyType
 from uuid import uuid4
 
+from . import allocation
 from .changes import verify_changes
 from .context_retrieval import Retrieval, collect
 from .domain import PullRequest
@@ -100,12 +101,12 @@ class _Selection:
         side, path, number = key
         return self.lines[side][path][number-1]
 
-    def reserve(self, role, keys):
-        """Reserve whole hunks atomically. Optional evidence uses one line at a time."""
+    def reserve(self, role, keys, *, pooled=False):
+        """Reserve an entire hunk or optional unit. Only optional partitions may lend bytes."""
         mandatory = role == "changed"
         size = sum(len(self.text(key).encode("utf8")) + 1 for key in keys)
         limit = None
-        if self.used[role] + size > getattr(self.limits, role):
+        if (mandatory or not pooled) and self.used[role] + size > getattr(self.limits, role):
             limit = role
         elif self.used["total"] + size > self.limits.total:
             limit = "total"
@@ -114,7 +115,8 @@ class _Selection:
         elif any(len(self.text(key)) > MAX_CHARS for key in keys):
             limit = "line_length"
         if limit:
-            self.excluded[role + "/" + limit] += len(keys)
+            if not pooled:
+                self.excluded[role + "/" + limit] += len(keys)
             return limit
         self.headers += mandatory
         self.used[role] += size
@@ -221,11 +223,12 @@ def _link_hits(searches, refs):
 
 def assemble(pr: PullRequest, config: DatabaseConfig, provider: Provider, *,
              retrieval=Retrieval(), budget=ContextBudget(), previous_paths=None, review_id=None,
-             diagnostics=None):
+             diagnostics=None, allocation_policy=allocation.EXISTING):
     """Prepare a new review from pinned, preindexed data. Ignore request-local sources."""
     pr = PullRequest.model_validate(pr.model_dump(exclude={"sources"}))
     try:
-        result = _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id)
+        result = _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id,
+                           allocation.policy(allocation_policy))
     except (KnowledgeError, DatabaseUnavailable) as exc:
         if diagnostics is not None:
             diagnostics["availability"] = availability(pr, retrieval, failure=exc)
@@ -235,7 +238,7 @@ def assemble(pr: PullRequest, config: DatabaseConfig, provider: Provider, *,
     return result
 
 
-def _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id):
+def _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id, allocation_policy):
     for sha in (pr.base, pr.head):
         validate_request(pr.repository_id, sha, pr.criteria[0], retrieval.top_k, None)
     pr.base, pr.head = pr.base.lower(), pr.head.lower()
@@ -255,12 +258,20 @@ def _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id
         if not reason:
             included.append(hunk)
 
+    adaptive = allocation_policy == allocation.ADAPTIVE
     if len(included) == len(hunks):
-        selection.surrounding()
+        if not adaptive:
+            selection.surrounding()
         diagnostics = collect(config, provider, pr, sources, hunks, retrieval)
-        selection.support(diagnostics["searches"])
+        if adaptive:
+            allocation_report = allocation.allocate(selection, hunks, diagnostics["searches"])
+        else:
+            selection.support(diagnostics["searches"])
     else:
         diagnostics = dict(options=asdict(retrieval), searches=[], error="mandatory_budget", encoded=0)
+        if adaptive:
+            allocation_report = allocation.allocate(selection, [], [])
+            allocation_report["skipped"] = "mandatory_budget"
 
     catalog, refs, evidence = _catalog(pr, review_id, selection, included)
     searches = diagnostics["searches"]
@@ -285,5 +296,7 @@ def _assemble(pr, config, provider, retrieval, budget, previous_paths, review_id
                       k.startswith("surrounding/") for k in selection.excluded),
                   support_complete=support_complete,
                   complete=changes_complete and support_complete and not pr.limitations)
+    if adaptive:
+        report["allocation"] = allocation_report
     report["availability"] = availability(pr, retrieval, report=report, catalog=catalog)
     return ReviewContext(pr, catalog, report, changes_complete)

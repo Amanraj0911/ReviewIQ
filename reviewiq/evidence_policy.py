@@ -44,7 +44,11 @@ def _side(search, *, issued=True):
     else:
         codes.extend(["SUPPORT_UNAVAILABLE", status.upper()])
     if omitted:
-        codes.append("BUDGET_EXHAUSTED")
+        bounded = search.get("exclusions", {}).get("window_limit", 0)
+        if bounded:
+            codes.append("SUPPORT_WINDOW_LIMIT")
+        if omitted > bounded:
+            codes.append("BUDGET_EXHAUSTED")
     return dict(status=status, reason_codes=codes, candidate_count=len(hits),
                 selected_candidates=sum(bool(h["refs"]) for h in hits) if issued else 0,
                 selected_evidence=len(refs), omitted_lines=omitted,

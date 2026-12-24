@@ -1,5 +1,7 @@
 # Revision-aware review context
 
+The production allocator is `existing-v1`. The [experimental allocation guide](evidence-allocation.md) covers the internal `adaptive-v1` option, its limits and the offline comparison.
+
 ## Why the diff has a separate budget
 
 During Phase 3H.1, removing a retry-policy call eliminated a useful retrieval signal. None of five AC3 top-five searches returned the edited head store. A policy declaration still ranked highly even though the store no longer called it. The assembler reads the edited lines directly from the two pinned source snapshots. Retrieval can supply the policy, callers and tests without controlling whether the edit is visible.

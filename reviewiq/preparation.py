@@ -10,7 +10,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import github_snapshot, incremental, preparation_inputs, review_context
+from . import allocation, github_snapshot, incremental, preparation_inputs, review_context
 from .chunking import Budget
 from .connectors import RepositoryMismatch, configured
 from .context_retrieval import Retrieval
@@ -178,7 +178,8 @@ def _summary(ctx, pin, indexing, timings, model_state):
 
 
 class PreparationService:
-    def __init__(self, *, models=None, client_factory=None):
+    def __init__(self, *, models=None, client_factory=None, allocation_policy=allocation.EXISTING):
+        self.allocation_policy = allocation.policy(allocation_policy)
         self.models = models or CpuModels()
         self.client_factory = client_factory
 
@@ -237,7 +238,8 @@ class PreparationService:
                 diagnostics = {}
                 try:
                     ctx = review_context.assemble(pr, config, provider or _Unavailable(), retrieval=options,
-                                                  previous_paths=inputs.previous_paths, diagnostics=diagnostics)
+                                                  previous_paths=inputs.previous_paths, diagnostics=diagnostics,
+                                                  allocation_policy=self.allocation_policy)
                 except KnowledgeError:
                     raise PreparationError(409, "EVIDENCE_CONFLICT", "Cannot verify the pinned diff and sources.",
                                            **diagnostics) from None

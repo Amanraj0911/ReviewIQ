@@ -55,6 +55,23 @@ class ContextIntegrationTests(unittest.TestCase):
                 kb.record_coverage(self.head["revision_id"], self.head["strategy"],
                                    self.head["model"]["id"], self.head["chunks"])
 
+    def test_adaptive_uses_identical_persisted_hits_and_verified_coordinates(self):
+        def run(policy):
+            provider = Fake()
+            ctx = assemble(request(), self.config, provider, review_id="allocation-pair", allocation_policy=policy)
+            self.assertEqual(provider.calls, 1)
+            self.assertTrue(ctx.mandatory_complete)
+            for ref, line in ctx.catalog.entries.items():
+                self.assertEqual(ctx.resolve(ref), (line, None))
+                self.assertEqual(line.quote, SOURCES[line.side][line.path].splitlines()[line.line-1])
+            return ([r for r in ctx.report["evidence"] if r["role"] == "changed"],
+                    [(s["side"], s["revision"], h["path"], h["start"], h["end"], h["score"], h["rank"])
+                     for s in ctx.report["retrieval"]["searches"] for h in s["hits"]])
+
+        control = run("existing-v1")
+        self.assertTrue(control[1])
+        self.assertEqual(control, run("adaptive-v1"))
+
     def test_missing_mismatched_and_corrupt_sources(self):
         for args in (dict(repo="unrelated/billing"), dict(repository_id=500),
                      dict(head="c"*40), dict(base="c"*40), dict(base=HEAD, head=BASE)):

@@ -121,6 +121,8 @@ class PersistentReviewService:
         timings = dict(preparation=prepared.summary["timings_ms"])
         version = self.prompt_version
         diagnostics = dict(prompt_version=version, token_usage={}, catalog_size=0)
+        if "allocation" in ctx.report:
+            diagnostics["allocation"] = ctx.report["allocation"]
         skipped = skip_reason(prepared, req.use_ai)
         raw = []
         if not skipped:

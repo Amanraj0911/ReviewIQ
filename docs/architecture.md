@@ -87,6 +87,30 @@ flowchart LR
 
 The query encoder runs once when semantic ranking is enabled. All database reads share one transaction. Python ranks the materialized corpus after closing the connection. Each branch refers to the same persisted chunk IDs. A failed branch aborts the request. A branch with zero matches contributes no votes.
 
+## Phase 3F incremental repository indexing
+
+```mermaid
+flowchart TD
+    Git[Repository ID and commit SHA] --> Tree[Verify recursive tree and blob IDs]
+    Tree --> Manifest[Complete scoped source manifest]
+    Local[Explicit JSON] --> Manifest
+    Manifest --> Compare[Compare paths and exact content]
+    Baseline[Optional sealed baseline] --> Compare
+    Compare --> Seal[Seal or verify target files]
+    Seal --> Lock[Lock target revision and check readiness]
+    Lock -->|Ready| Done[Return existing counts]
+    Lock -->|Work needed| Plan[Reuse verified boundaries or plan new chunks]
+    Plan --> Match[Match exact compatible embedding inputs]
+    Match -->|Miss| CPU[Encode distinct misses on CPU]
+    Match -->|Hit| Write[Write target-owned vectors]
+    CPU --> Write
+    Write --> Gate[Check counts and exclusions]
+    Gate -->|Complete| Ready[Commit search coverage with data]
+    Gate -->|Excluded lines or no chunks| Partial[Report incomplete coverage]
+```
+
+[Incremental indexing](incremental-indexing.md) runs outside dashboard reviews. Remote acquisition finishes before the first database transaction. A read-only baseline snapshot supplies verified reusable work. The source seal and embedding transaction have independent recovery boundaries. The existing revision metadata stores GitHub tree identity, scope and intentional exclusions. The target owns its rows even when their values match a previous revision.
+
 ## Dependency-aware retrieval
 
 The retrieval strategy is versioned independently of the Gemini prompt. `dependency-aware-v1` selects the same excerpts for the previous `review-v3` and current `review-v4` prompt formats. Catalog construction happens after ranking. Both the lexical and optional local embedding paths use the same final selection rules.

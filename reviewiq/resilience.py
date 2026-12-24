@@ -41,6 +41,7 @@ MESSAGES = {
     "delivery_unknown":"Delivery is uncertain. Check usage before starting another generation.",
     "authorization_budget":"The authorized attempt budget is spent.",
     "http_error":"Check the requested resource and provider configuration.",
+    "response_limit":"Provider response exceeded the configured byte limit.",
 }
 
 
@@ -99,7 +100,7 @@ def minimum_delay(response, wall_time):
     return 0
 
 
-def request(client, provider, method, url, *, policy=None, budget=None, metadata=None, on_failure=None,
+def request(client, provider, method, url, *, policy=None, budget=None, metadata=None, on_failure=None, max_bytes=None,
             clock=time.monotonic, sleep=time.sleep, jitter=random.random, wall_time=time.time, **kwargs):
     policy = policy or RetryPolicy.configured()
     start = clock()
@@ -132,8 +133,12 @@ def request(client, provider, method, url, *, policy=None, budget=None, metadata
                     for chunk in upstream.iter_bytes():
                         if clock()-start >= policy.timeout:
                             raise ProviderFailure(diagnostic("timeout",upstream.status_code,False,"deadline"))
+                        if max_bytes is not None and len(body) + len(chunk) > max_bytes:
+                            raise ProviderFailure(diagnostic("response_limit",upstream.status_code,False,"limit"))
                         body.extend(chunk)
-                    response = httpx.Response(upstream.status_code,content=bytes(body),request=upstream.request)
+                    headers = {k:v for k,v in upstream.headers.items() if k in ("link", "content-range")}
+                    response = httpx.Response(upstream.status_code, content=bytes(body), headers=headers,
+                                              request=upstream.request)
                 else:
                     # Status and headers suffice except for allowlisted quota signals.
                     body = bytearray()

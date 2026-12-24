@@ -61,6 +61,10 @@ def jira_issue(client, key):
     return dict(key=key, summary=fields["summary"], description=desc, criteria=items, limitations=warnings)
 
 
+SOURCE_EXTENSIONS = {".cs",".ts",".tsx",".js",".py",".go",".java",".sql",".vb",".rs"}
+IGNORED_DIRECTORIES = {"vendor","node_modules","obj","bin","dist","build"}
+
+
 def snapshot(get, repo, sha, query, warnings, *, changed_paths):
     tree = get("git/trees/"+sha, recursive=1)
     words = set(terms(query))
@@ -69,9 +73,9 @@ def snapshot(get, repo, sha, query, warnings, *, changed_paths):
         path = PurePosixPath(node["path"])
         if node.get("mode") not in ("100644","100755") or node.get("size", 0) > 60000:
             continue
-        if path.suffix.lower() not in {".cs",".ts",".tsx",".js",".py",".go",".java",".sql",".vb",".rs"}:
+        if path.suffix.lower() not in SOURCE_EXTENSIONS:
             continue
-        if any(part.startswith(".") or part in {"vendor","node_modules","obj","bin","dist","build"}
+        if any(part.startswith(".") or part in IGNORED_DIRECTORIES
                for part in path.parts):
             continue
         candidates.append(node)
@@ -95,18 +99,23 @@ class RepositoryMismatch(ValueError):
     """A saved GitHub review belongs to a different repository."""
 
 
+def github_get(client, repo, endpoint="", *, max_bytes=None, **params):
+    headers = {"Accept":"application/vnd.github+json"}
+    if token := os.getenv("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer "+token
+    url = f"https://api.github.com/repos/{repo}"
+    if endpoint:
+        url += "/" + endpoint
+    return request(client, "GitHub", "GET", url, headers=headers, params=params, max_bytes=max_bytes)
+
+
 def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     settings = configured()
     repo = settings["repo"]
     if not settings["jira"] or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or ".." in repo.split("/"):
         raise ValueError("Configure GITHUB_REPO and Jira Cloud in .env, then restart.")
-    headers = {"Accept":"application/vnd.github+json"}
-    if token := os.getenv("GITHUB_TOKEN"):
-        headers["Authorization"] = "Bearer "+token
-
     def get(endpoint, **params):
-        return request(client,"GitHub","GET",f"https://api.github.com/repos/{repo}/{endpoint}",
-                          headers=headers, params=params).raise_for_status().json()
+        return github_get(client, repo, endpoint, **params).raise_for_status().json()
 
     endpoint = f"pulls/{number}"
     meta = get(endpoint)

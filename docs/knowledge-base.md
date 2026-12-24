@@ -100,7 +100,7 @@ Use `with reviewiq.knowledge.transaction(config) as kb:` for one unit of work. A
 4. `complete_run(run_id, expected_paths)` compares the caller's full expected path set with the persisted paths. An explicit empty manifest represents an empty snapshot. A mismatch leaves the run running. Only a committed successful completion makes `eligible(revision_id)` true. Repeating the same completion is safe.
 5. Use `fail_run` with `input_invalid`, `storage_error` or `cancelled` to end a failed attempt. Record a failure in a new transaction if the write transaction rolled back. A fresh UUID can retry a failed revision and reuse its identical partial files. A completed revision stays sealed. Crashed attempts remain running until explicitly failed.
 
-Completion counters record the rows stored at that time. Chunks and embeddings may be added later. Snapshot eligibility promises agreement with the caller's file manifest. It does not certify that the manifest came from a complete Git tree or that every file has chunks or embeddings. The future indexer must obtain the authoritative manifest and gate retrieval on both snapshot and model coverage.
+Completion counters record the rows stored at that time. Chunks and embeddings may be added later. Snapshot eligibility promises agreement with the caller's file manifest. It does not certify that the manifest came from a complete Git tree or that every file has chunks or embeddings. The [Phase 3F indexer](incremental-indexing.md) verifies GitHub tree and blob identities for provider snapshots. Local manifests rely on the caller for completeness. Persistent readers require both source and model coverage.
 
 ## Migrations and operations
 

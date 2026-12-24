@@ -135,6 +135,10 @@ Search an already embedded revision locally with the [Python API and CLI](docs/s
 
 Use the [local hybrid API and CLI](docs/hybrid-retrieval.md) to combine BM25, exact Jina cosine search and lexical dependency hints for one embedded revision. Weighted reciprocal rank fusion produces a ranked list with the source lines, branch scores, ranks and contributions for each hit. This independent command uses the Phase 3C CPU environment. The dashboard's existing Hybrid option still operates on request-local excerpts.
 
+## Incremental repository indexing (Phase 3F)
+
+The [indexing CLI and Python API](docs/incremental-indexing.md) accept a complete local manifest or a pinned GitHub commit. Supply a sealed baseline SHA to reuse compatible boundaries and embedding values. Each revision has its own source files, chunks and search coverage. The GitHub loader indexes a bounded, explicitly reported source scope. Its verification uses mocked GitHub responses. The isolated integration tests exercise PostgreSQL, pgvector and the local Jina CPU model.
+
 ## Bring your own diff
 
 Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.
@@ -254,7 +258,7 @@ The default path needs no vector service. For optional hybrid retrieval, install
 - Open **History** to view the stored result. **Review latest revision** fetches the current PR and Jira ticket for that saved GitHub review, checks the configured repository name and its GitHub ID, and saves a new result. Reports created before repository IDs were stored support viewing and export. Historical replay would require a complete immutable input set.
 - A proposed diff reference can point to an unchanged context row. A removal alone cannot establish the new behavior. If the proposed code is absent, inspect the change manually.
 - History, cached code and exported JSON contain plaintext. Close the app and remove the local .data directory to clear stored reviews and cached sources. Exported reports are separate.
-- The local prototype uses synchronous requests, FastAPI, JavaScript and SQLite. Phase 2 added opt-in diagnostics, structured Gemini assessments, verified line references, inline and summary findings, dependency-aware retrieval, a labeled benchmark and bounded provider retries. Planned Phase 3 work includes durable ingestion and revision-aware incremental indexing. The hosted stack is described in the [architecture](docs/architecture.md#planned-hosted-architecture).
+- The local prototype uses synchronous requests, FastAPI, JavaScript and SQLite. Phase 2 added opt-in diagnostics, structured Gemini assessments, verified line references, inline and summary findings, dependency-aware retrieval, a labeled benchmark and bounded provider retries. Phase 3 adds separate PostgreSQL indexing and retrieval commands. The hosted stack is described in the [architecture](docs/architecture.md#planned-hosted-architecture).
 
 ## Tests
 

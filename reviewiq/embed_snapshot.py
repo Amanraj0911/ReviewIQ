@@ -25,6 +25,7 @@ def manifest(data):
         if not isinstance(row, dict) or set(row) not in ({"path","content"},{"path","content","language"}):
             raise KnowledgeError("Invalid snapshot file fields.")
         path = git_path(row["path"])
+        content_bytes(path)
         size = len(content_bytes(row["content"]))
         total += size
         lines += row["content"].count("\n")+1
@@ -35,11 +36,13 @@ def manifest(data):
     return dict(sorted(files.items()))
 
 
-def seal(config, data, files):
+def seal(config, data, files, *, metadata=None):
     with transaction(config) as kb:
         repo = kb.put_repository(data["external_id"], data["owner"], data["name"])
         existing = kb.revision(repo, data["sha"])
-        revision = existing["id"] if existing else kb.put_revision(repo, data["sha"])
+        if existing and metadata is not None and existing["metadata"] != metadata:
+            raise KnowledgeError("Sealed acquisition metadata differs.")
+        revision = existing["id"] if existing else kb.put_revision(repo, data["sha"], metadata)
         kb.lock_revision(revision)
         if kb.eligible(revision):
             if kb.file_paths(revision) != files.keys():
@@ -117,21 +120,27 @@ def unique_fields(pairs):
     return fields
 
 
+def read_manifest(path):
+    with path.open("rb") as source:
+        body = source.read(4*1024**2 + 1)
+    if len(body) > 4*1024**2:
+        raise KnowledgeError("Manifest too large.")
+    return json.loads(body.decode("utf8"), object_pairs_hook=unique_fields)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     args = parser.parse_args()
     load_dotenv(Path(__file__).resolve().parents[1]/".env")
     try:
-        if args.manifest.stat().st_size > 4*1024**2:
-            raise KnowledgeError("Manifest too large.")
+        data = read_manifest(args.manifest)
         config = DatabaseConfig.from_env()
         if not config:
             raise KnowledgeError("PostgreSQL is not configured.")
         budget = Budget.from_env()
         provider = LocalProvider.configured(budget.maximum)
-        result = process(config, json.loads(args.manifest.read_text(encoding="utf8"), object_pairs_hook=unique_fields), provider,
-                         budget, provider.batch_size)
+        result = process(config, data, provider, budget, provider.batch_size)
         print(json.dumps(dict(result, device=provider.identity.config["device"], events=provider.events,
                               load_seconds=provider.load_seconds, encode_seconds=provider.encode_seconds)))
         return 0 if result["ready"] else 2

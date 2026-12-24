@@ -208,6 +208,25 @@ class KnowledgeStore:
         return {r["path"] for r in self._execute("SELECT path FROM source_files WHERE revision_id=%s",
                                                  (revision_id,))}
 
+    def source_map(self, revision_id):
+        return {row["path"]: row["content"] for row in self._execute(
+            "SELECT path, content FROM source_files WHERE revision_id=%s", (revision_id,))}
+
+    def covered_model(self, revision_id, strategy):
+        return self._one("""SELECT model_id FROM embedding_coverage
+            WHERE revision_id=%s AND strategy=%s ORDER BY model_id LIMIT 1""",
+                         (revision_id, strategy))
+
+    def index_entries(self, revision_id, strategy, model_id):
+        """Include chunks awaiting an embedding, scoped to exactly one revision and strategy."""
+        return self._execute("""
+            SELECT f.path, c.id, c.ordinal, c.start_line, c.end_line, c.content,
+                   e.embedding::text AS vector
+            FROM source_files f JOIN chunks c ON c.file_id=f.id
+            LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id AND e.model_id=%s
+            WHERE f.revision_id=%s AND c.strategy=%s
+            ORDER BY f.path, c.ordinal""", (model_id, revision_id, strategy))
+
     def lock_revision(self, revision_id):
         self._id("SELECT id FROM revisions WHERE id=%s FOR UPDATE", (revision_id,))
 
@@ -241,8 +260,7 @@ class KnowledgeStore:
 
     def search_corpus(self, revision_id, strategy, model_id):
         """Read each parent once and verify every chunk used for ranking or seed context."""
-        sources = {row["path"]: row["content"] for row in self._execute(
-            "SELECT path, content FROM source_files WHERE revision_id=%s", (revision_id,))}
+        sources = self.source_map(revision_id)
         chunks = self._execute("""
             SELECT c.id AS chunk_id, f.path, c.start_line, c.end_line, c.content AS text
             FROM source_files f JOIN chunks c ON c.file_id=f.id

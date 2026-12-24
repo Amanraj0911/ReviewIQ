@@ -155,11 +155,17 @@ def measure(prep):
     return versions
 
 
-def score(suite, key, ctx, rows, v6):
+def adapt(rows, v6):
+    """Project a scripted response onto the selected contract without modifying it."""
     values = deepcopy(rows)
     if not v6:
         for row in values:
             row["evidence"] += row.pop("behavior")["counterevidence"]
+    return values
+
+
+def score(suite, key, ctx, rows, v6):
+    values = adapt(rows, v6)
     diag = {}
     checks, findings, _ = engine.validate_persistent(ctx, values, with_behavior=v6, diagnostics=diag)
     predictions = [dict(criterion=c["criterion"], status=c["status"], origin=o["origin"])
@@ -194,7 +200,7 @@ def experiment():
                 correct_scripts=tally, cases=cases)
 
 
-def history():
+def historical_inputs():
     """Rehydrate only the transmitted catalog for a pinned local development observation."""
     from dataclasses import asdict
     from types import MappingProxyType
@@ -265,16 +271,22 @@ def history():
     unsure = answer(3, "unknown", condition, effect, "occurs", "unknown",
                     "I cannot establish whether the caller retries.", [])
     gap["finding"] = dict(title="Restore the conditional retry path", anchor=supporting[1])
+    scripted = dict(wrong_verdict=wrong, invented_facts=invented, supported_gap=gap, uncertain=unsure)
+    control = dict(size=size, historical_v5=dict(status=[c["status"] for c in checks],
+                   citations=sum(len(c["evidence"]) for c in checks), findings=len(findings)))
+    return prep, original, scripted, control
+
+
+def history():
+    prep, _, scripted, control = historical_inputs()
+    ctx = prompt.build(prep, version=behavioral.VERSION).visible
     probes = {}
-    for name, row in (("wrong_verdict", wrong), ("invented_facts", invented),
-                      ("supported_gap", gap), ("uncertain", unsure)):
+    for name, row in scripted.items():
         diag = {}
         results, issues, _ = engine.validate_persistent(ctx, [row], with_behavior=True, diagnostics=diag)
         probes[name] = dict(diag["outcomes"][2], proposed=row["status"], findings=len(issues),
                             detected=results[2]["status"] == "gap")
-    return dict(size=size, historical_v5=dict(status=[c["status"] for c in checks],
-                citations=sum(len(c["evidence"]) for c in checks), findings=len(findings)),
-                synthetic_v6_ac3_only=probes)
+    return dict(**control, synthetic_v6_ac3_only=probes)
 
 
 def main():

@@ -107,9 +107,11 @@ def _report(prepared, diagnostics, results, skipped, timings):
 
 
 class PersistentReviewService:
-    def __init__(self, preparation, *, prompt_version=persistent_prompt.VERSION):
+    def __init__(self, preparation, *, prompt_version=persistent_prompt.VERSION,
+                 evidence_format=persistent_prompt.ROWS):
         self.preparation = preparation
         self.prompt_version = persistent_prompt.check_version(prompt_version)
+        self.evidence_format = persistent_prompt.check_format(evidence_format)
 
     def review(self, request: PersistentRequest, *, expected_repository_id=None):
         req = PersistentRequest.model_validate(request)
@@ -123,7 +125,8 @@ class PersistentReviewService:
         raw = []
         if not skipped:
             with _measure(timings, "prompt"):
-                generation = persistent_prompt.build(prepared, version=version)
+                generation = persistent_prompt.build(prepared, version=version, evidence_format=self.evidence_format)
+                diagnostics["evidence_format"] = self.evidence_format
                 diagnostics["prompt_budget"] = generation.size
             if generation.size["estimated_units"] > generation.size["limit"]:
                 skipped = "PROMPT_BUDGET_EXCEEDED"

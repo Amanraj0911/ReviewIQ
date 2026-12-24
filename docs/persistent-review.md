@@ -1,6 +1,6 @@
 # Persistent RAG reviews
 
-The default remains `review-v5-persistent`. The [internal v6 behavioral candidate](behavioral-assessment.md) has a separate response contract, consistency checks and offline evaluation. The public request cannot select a prompt version.
+The default remains `review-v5-persistent` with `rows-v1` evidence. The [internal v6 behavioral candidate](behavioral-assessment.md) has a separate response contract, consistency checks and offline evaluation. Both versions support the [experimental grouped evidence format](evidence-compression.md) internally. The public request cannot select either setting.
 
 ## API and consent
 

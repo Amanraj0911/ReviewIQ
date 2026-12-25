@@ -148,7 +148,10 @@ Choose `bm25`, `semantic`, `dependency`, `hybrid`, `dependency-seeded`, `hybrid-
 
 Run the offline checks before enabling integration flags. Tests use temporary storage. Each integration fixture keeps its own Docker volume.
 
+The commands below assume the pinned image is already local. Standard CPU integration excludes the four tests in `test_persistent_benchmark_integration.py`. Their shared setup runs a held-out benchmark and requires a separate `REVIEWIQ_TEST_ALL_SPLITS=1` opt-in in addition to both integration flags. Keep it off for release regression. The flag does not control the standalone benchmark CLI.
+
 ~~~powershell
+$env:REVIEWIQ_TEST_ALL_SPLITS='0'
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p 'test_persistent_benchmark.py' -v
 $env:PYTHON_DOTENV_DISABLED='1'
 $env:REVIEWIQ_TEST_POSTGRES='0'

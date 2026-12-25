@@ -10,7 +10,7 @@ flowchart LR
     Prep --> KB[(PostgreSQL and pgvector)]
     Prep --> Coverage[Evidence coverage]
     Coverage --> UI
-    Prep --> Persistent[Consented persistent assessment]
+    Prep --> Persistent[Consented V5 persistent assessment]
     Persistent --> Verify
     Engine --> Inputs[Sample, manual input or live import]
     Inputs --> GH[GitHub PR and pinned head tree]
@@ -48,7 +48,7 @@ Compose runs one version- and digest-pinned upstream pgvector image. Only the se
 
 Fresh clusters run the initialization SQL automatically. Existing clusters need the same idempotent SQL applied to the intended database with an authorized role. Storage persists in a project-scoped volume. This local bootstrap role can install extensions. A hosted service will need separate provisioning and application privileges.
 
-See the [local setup, health checks and isolated integration test](../README.md#optional-local-postgresql-and-pgvector-phase-3a). The infrastructure follows the [upstream pgvector image](https://github.com/pgvector/pgvector#docker), [PostgreSQL image initialization](https://hub.docker.com/_/postgres) and [Psycopg connection lifecycle](https://www.psycopg.org/psycopg3/docs/basic/usage.html).
+See the [local setup, health checks and isolated integration test](local-setup.md#postgresql-and-pgvector). The infrastructure follows the [upstream pgvector image](https://github.com/pgvector/pgvector#docker), [PostgreSQL image initialization](https://hub.docker.com/_/postgres) and [Psycopg connection lifecycle](https://www.psycopg.org/psycopg3/docs/basic/usage.html).
 
 ## Phase 3B persistent knowledge base
 

@@ -43,6 +43,8 @@ class PersistentTests(Harness):
         diag = report["diagnostics"]
         self.assertEqual((diag["accepted"], diag["model_unknown"], diag["missing"]), (2, [3], []))
         self.assertEqual(diag["prompt_version"], "review-v5-persistent")
+        self.assertEqual(diag["evidence_format"], "rows-v1")
+        self.assertEqual(self.service.allocation_policy, "existing-v1")
         self.assertEqual(engine.PROMPT_VERSION, "review-v4")
         body, = self.remote.payloads
         config = body["generationConfig"]

@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from unittest.mock import patch
 
 from benchmark import behavioral as scripts
 from benchmark.controlled import __main__ as cli, evaluation, plans, preflight as pf, safety, selection
-from benchmark.correctness import history, observations, scoring
+from benchmark.correctness import observations, scoring
 from reviewiq import connectors, persistent_prompt
 
 
@@ -539,8 +540,7 @@ class ControlledTests(unittest.TestCase):
         with patch("sys.argv", ["controlled", "live"]), patch("sys.stderr"), self.assertRaises(SystemExit):
             cli.arguments()
 
-    @unittest.skipUnless((history.ROOT/"test-results/phase3h5b-attempt2/report.json").is_file(),
-                         "Local archive is optional")
+    @unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ARCHIVES") == "1", "requires the local Sandbox archive")
     def test_archived_sandbox_integrity(self):
         replay = evaluation.history_replay()
         self.assertEqual(set(replay["request_sha256"]), set("ABEF"))

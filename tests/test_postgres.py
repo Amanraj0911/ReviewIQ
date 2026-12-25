@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import psycopg
+
+from benchmark.postgres_fixture import isolated_postgres
 from reviewiq.postgres import DatabaseConfig, DatabaseUnavailable, connection, health
 
 
@@ -27,6 +29,22 @@ class PostgresTests(unittest.TestCase):
         os.environ["REVIEWIQ_PG_PASSWORD"] = ""
         self.assertEqual(health(), "not_configured")
         self.connect.assert_not_called()
+
+    def test_isolated_fixture_uses_local_image_and_ignores_development_settings(self):
+        with patch("benchmark.postgres_fixture.subprocess.run") as run, patch("builtins.print"):
+            run.return_value = MagicMock(returncode=0, stdout="127.0.0.1:54321")
+            with isolated_postgres() as (_, start):
+                self.assertEqual(os.environ["REVIEWIQ_PG_DATABASE"], "reviewiq_test")
+                self.assertNotEqual(os.environ["REVIEWIQ_PG_PASSWORD"], "synthetic-only")
+                start()
+        commands = [call.args[0] for call in run.call_args_list]
+        starts = [args for args in commands if "up" in args]
+        self.assertEqual(len(starts), 2)
+        for args in starts:
+            self.assertIn("--env-file", args)
+            self.assertEqual(args[args.index("--pull")+1], "never")
+        self.assertEqual(commands[-1][-1], "down")
+        self.assertNotIn("--volumes", commands[-1])
 
     def test_configuration_and_driver_parameters(self):
         config = DatabaseConfig.from_env()

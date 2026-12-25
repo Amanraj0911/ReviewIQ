@@ -154,6 +154,8 @@ Use the strict [observation schema](../benchmark/correctness/observations.py) fo
 
 ## Verification and limits
 
+Ordinary tests check frozen inventory, split integrity, development scoring and sanitized historical controls. They use a development fixture for citation arithmetic. The additional all-split baseline test scores held-out labels and requires explicit `REVIEWIQ_TEST_ALL_SPLITS=1`. This test switch does not restrict the benchmark CLI. Use `--split dev` on split-aware commands for development work.
+
 ~~~powershell
 & $py -B -m unittest discover -s tests -p test_correctness.py -v
 & $py -B -m unittest discover -s tests -p test_persistent_benchmark.py -v

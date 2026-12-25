@@ -1,5 +1,20 @@
 # Reviewing a pull request in the dashboard
 
+## Four-minute offline demo
+
+Use the [sample startup commands](../README.md#try-the-sample) or the fixture server below. Leave Gemini off. Both use the real dashboard and API. The PR, Jira requirements and policy are synthetic. The sample runs deterministic checks on C# fragments without compiling or executing them.
+
+| Time | Show | Explain |
+| --- | --- | --- |
+| 0:00–0:35 | Open sample PR **#142** and **Jira requirements** for PAY-1234. | The new test checks duplicate successful payments. The ticket also promises that failed payments can be retried. |
+| 0:35–1:20 | Open **AC 2** and follow the finding into the diff. | At PaymentService.cs line 40, any existing payment triggers a duplicate return. A failed record also satisfies this condition. The gateway never sees its retry. |
+| 1:20–2:00 | Follow the historical citation to RetryPolicy.cs line 5. Select **Compare without context**, then restore context. | The policy permits a failed payment. Without the policy the sample marks the check Unverified. Seeing a policy alone cannot prove that a caller uses it. |
+| 2:00–2:40 | Choose **View fix → Test the fix**. Compare the guard and the updated result. | The corrected path consults the retry policy. Passing the supplied checks leaves open questions such as concurrent requests. |
+| 2:40–3:10 | Open **History**, select a previous run and show **Export**. | The initial preview is unsaved. Subsequent checks save separate snapshots. Opening one reads its old evidence without calling a provider. |
+| 3:10–4:00 | Explain indexed review. If using the fixture server, select **New review → Import from GitHub and Jira Cloud**, enter **7**, enable **Use indexed repository context** and choose **Prepare evidence**. | On a configured import the server pins both revisions, checks all changed lines and retrieves up to five supporting chunks per criterion per side using Jina and pgvector. Here external services, indexing and retrieval are simulated. Preparation leaves all checks Unverified and saves no report. |
+
+PR 7 is available only on the fixture server. Never enter that number on a configured server for this demo. For a presentation without Python, the [standalone file](../README.md#tests) replays four precomputed sample states. It has no live import or persistent server history.
+
 ## Try it without external services
 
 From the project root in PowerShell, use the existing base virtual environment. This fixture starts a loopback FastAPI server on a free port, provides synthetic PR **7** in `fictional/sample` and seeds one historical Hybrid result. It uses mock GitHub, Jira, Gemini, indexing and retrieval with temporary SQLite history. Open the printed address and press Enter in the terminal when finished. No model, Docker or Playwright installation is needed for this walkthrough.
@@ -76,13 +91,29 @@ $demo = Join-Path $env:TEMP ("ReviewIQ-" + [guid]::NewGuid().ToString() + ".html
 node tests\demo.test.cjs $demo
 ~~~
 
-The browser runner starts and stops the same isolated FastAPI fixture, builds a temporary standalone file and captures 11 PNGs in `test-results/phase3h4c`. It requires Node, a resolvable Playwright package and installed Chrome. The first line locates the existing package on the development machine. Omit it if Node already resolves `playwright`. The runner checks real UI interactions and supplements them with injected error responses and reports from synthetic validators.
+The browser runner starts and stops the isolated FastAPI fixture, builds a temporary standalone file and captures 11 PNGs in `test-results/phase3h4c`. Use a fresh copy to preserve earlier screenshots. The runner checks actual interactions plus injected errors and synthetic validator reports. It requires Node, the Node Playwright package and installed Chrome. If `node -p "require.resolve('playwright')"` succeeds, skip the optional package installation below.
 
 ~~~powershell
-$env:NODE_PATH=(Get-ChildItem "$env:USERPROFILE\.vscode\extensions\vscjava.migrate-java-to-azure-*\node_modules\playwright\package.json" | Select-Object -First 1).Directory.Parent.FullName
+# Optional one-time installation with npm access
+npm install --prefix .\test-results\browser-tools --no-save --package-lock=false playwright@1.57.0
+$env:NODE_PATH = (Resolve-Path .\test-results\browser-tools\node_modules).Path
+~~~
+
+~~~powershell
 $env:PYTHON_DOTENV_DISABLED='1'
 $env:REVIEWIQ_BROWSER_CHANNEL='chrome'
 .\.venv\Scripts\python.exe -B tests\dashboard_browser.py
+~~~
+
+The separate legacy smoke script needs the Python Playwright binding (`.\.venv\Scripts\python.exe -m pip install playwright` during optional provisioning). With the [sample server](../README.md#try-the-sample) running on loopback and installed Chrome, run these in another terminal.
+
+~~~powershell
+$env:REVIEWIQ_BROWSER_CHANNEL='chrome'
+$py = '.\.venv\Scripts\python.exe'
+$demo = Join-Path $env:TEMP ("ReviewIQ-" + [guid]::NewGuid().ToString() + ".html")
+& $py -B make_demo.py $demo
+& $py -B tests/browser_smoke.py http://127.0.0.1:8787
+& $py -B tests/browser_smoke.py ([uri]::new($demo).AbsoluteUri)
 ~~~
 
 The following two opt-in tests use real CPU inference and separate Docker Compose projects with mocked provider HTTP and temporary SQLite storage. The fixture retains each test volume. No development database configuration is used.

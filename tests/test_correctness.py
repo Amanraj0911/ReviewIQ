@@ -6,6 +6,7 @@ import hashlib
 from io import StringIO
 import itertools
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -165,22 +166,29 @@ class ScoringTests(unittest.TestCase):
             self.assertEqual(rates[k], 0)
 
     def test_hand_calculated_baselines_and_macro(self):
+        self.check_baselines("dev", 16, 27, 12, 10, 5)
+
+    @unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ALL_SPLITS") == "1", "includes held-out baseline scoring")
+    def test_all_split_baselines(self):
+        self.check_baselines("all", 32, 55, 26, 19, 10)
+
+    def check_baselines(self, split, cases, total, met, gaps, unknown):
         for arm, expected in (
-            ("met", (26/55, None, 0, 0, 0)),
-            ("gap", (19/55, 19/45, 1, 38/64, 1)),
-            ("unverified", (10/55, None, None, None, 0)),
+            ("met", (met/total, None, 0, 0, 0)),
+            ("gap", (gaps/total, gaps/(met+gaps), 1, 2*gaps/(met+2*gaps), 1)),
+            ("unverified", (unknown/total, None, None, None, 0)),
             ("oracle", (1, 1, 1, 1, 1)),
         ):
-            report = evaluate(self.suite, baseline(self.suite, arm))
+            report = evaluate(self.suite, baseline(self.suite, arm, split))
             rates = micro(report)
             self.assertEqual(tuple(rates[k] for k in ("accuracy", "precision", "recall", "f1",
                                                      "end_to_end_recall")), expected)
             self.assertIsNone(rates["provider_failure_rate"])
-            self.assertEqual(sum(c["counts"]["criteria"] for c in report["categories"].values()), 55)
-        report = evaluate(self.suite, baseline(self.suite, "gap"))
-        self.assertEqual(micro(report)["end_to_end_precision"], 19/55)
-        self.assertEqual(report["macro"]["accuracy"]["cases"], 32)
-        self.assertNotEqual(report["macro"]["accuracy"]["value"], 19/55)
+            self.assertEqual(sum(c["counts"]["criteria"] for c in report["categories"].values()), total)
+        report = evaluate(self.suite, baseline(self.suite, "gap", split))
+        self.assertEqual(micro(report)["end_to_end_precision"], gaps/total)
+        self.assertEqual(report["macro"]["accuracy"]["cases"], cases)
+        self.assertNotEqual(report["macro"]["accuracy"]["value"], gaps/total)
         self.assertEqual(report["categories"]["quantity"]["counts"]["fp"], 2)
 
     def test_unverified_and_rejection_are_distinct(self):
@@ -258,7 +266,7 @@ class ScoringTests(unittest.TestCase):
             setattr(run, key, "bad")
             with self.assertRaises(ValueError):
                 evaluate(self.suite, run)
-        run = baseline(self.suite, "oracle")
+        run = baseline(self.suite, "oracle", "dev")
         del run.cases["req-001"]
         with self.assertRaises(ValueError):
             evaluate(self.suite, run)
@@ -272,9 +280,13 @@ class ScoringTests(unittest.TestCase):
             self.assertTrue(all(v is None or 0 <= v <= 1 for v in rates.values()))
 
     def test_location_sets_and_human_support_are_independent(self):
-        key = "req-021"
+        # A development example with a second synthetic alternative, local to this test.
+        key = "req-009"
+        self.suite = deepcopy(self.suite)
         item = self.suite.cases[key]
         truth = item.labels.requirements[0]
+        span = truth.alternatives[0][0]
+        truth.alternatives.append([span.model_copy(update={"start": 3})])
         for alternative in truth.alternatives:
             run = observed(self.suite, key, "met")
             row = run.cases[key]
@@ -319,13 +331,13 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual((m["citation_validity"], m["citation_relevance"], m["evidence_completeness"]), (1, 0, 0))
 
     def test_order_and_mismatched_comparisons(self):
-        left = baseline(self.suite, "met")
+        left = baseline(self.suite, "met", "dev")
         report = evaluate(self.suite, left)
         left.cases = dict(reversed(left.cases.items()))
         for row in left.cases.values():
             row.assessments.reverse()
         self.assertEqual(evaluate(self.suite, left), report)
-        other = evaluate(self.suite, baseline(self.suite, "gap", "heldout"))
+        other = evaluate(self.suite, baseline(self.suite, "gap", "dev", "req-001"))
         for incompatible in (other, dict(report, fingerprint="other"), dict(report, scoring="other")):
             with self.assertRaises(ValueError):
                 compare(report, incompatible)

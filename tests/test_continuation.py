@@ -3,6 +3,7 @@ from copy import deepcopy
 from decimal import Decimal
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -62,7 +63,7 @@ class FrozenInputs(OfflineTests):
             c.inventory(self.exp)
 
 
-@unittest.skipUnless(spec.LIVE.parent.exists(), "Local minimum journal unavailable")
+@unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ARCHIVES") == "1", "requires the original minimum archive")
 class PartialRun(OfflineTests):
     @classmethod
     def setUpClass(cls):

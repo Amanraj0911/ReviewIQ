@@ -19,7 +19,9 @@ $env:PYTHON_DOTENV_DISABLED = '1'
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_controlled.py
 ```
 
-The input-only audit writes `test-results/phase3h5c6b-final-audit/feasibility.json`. It reconstructs the frozen synthetic request catalogs for 16 development cases and four supplemental challenges. It uses the development inventory after the existing suite integrity check. It never prepares or scores held-out requests. No recorded answer is needed. Archive-dependent tests skip when local records are absent.
+The input-only audit writes `test-results/phase3h5c6b-final-audit/feasibility.json`. It reconstructs the frozen synthetic request catalogs for 16 development cases and four supplemental challenges. It uses the development inventory after the existing suite integrity check. It never prepares or scores held-out requests. No recorded answer is needed.
+
+Archive-dependent tests skip by default even if local records exist. On the original machine only, set `$env:REVIEWIQ_TEST_ARCHIVES = '1'` before unittest discovery to require the complete Sandbox and minimum screening archives. Set it back to `'0'` afterwards. Missing or inconsistent inputs should fail that explicit replay. This switch does not authorize generation.
 
 On the original machine with the complete private archives, the following commands reproduce the historical checks.
 

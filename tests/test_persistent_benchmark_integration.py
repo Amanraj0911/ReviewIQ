@@ -10,6 +10,7 @@ from benchmark.persistent import __main__ as runner
 from benchmark.persistent.suite import ARMS, load
 
 
+@unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ALL_SPLITS") == "1", "includes held-out retrieval evaluation")
 @unittest.skipUnless(os.getenv("REVIEWIQ_TEST_POSTGRES") == os.getenv("REVIEWIQ_TEST_MODEL_CPU") == "1",
                      "requires isolated Docker and pinned CPU model")
 class PersistentBenchmarkTests(unittest.TestCase):

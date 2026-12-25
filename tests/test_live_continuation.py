@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
 import json
+import os
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -15,7 +16,7 @@ from benchmark import continuation as c, live_continuation as live
 from benchmark.screening import runner, spec
 
 
-@unittest.skipUnless(live.PROPOSAL.exists(), "Requires the frozen local audit archive")
+@unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ARCHIVES") == "1", "requires the original continuation archive")
 class ChildTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

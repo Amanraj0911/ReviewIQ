@@ -1,5 +1,6 @@
 """Offline regression checks for immutable replay and evidence feasibility."""
 from contextlib import closing
+import os
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -121,7 +122,7 @@ class AuditTests(unittest.TestCase):
                         live.verified_archive(self.exp)
                 self.assertEqual(combined.read_bytes(), b"preserve")
 
-    @unittest.skipUnless((live.OUT/"combined.json").exists(), "Local sealed observations unavailable")
+    @unittest.skipUnless(os.getenv("REVIEWIQ_TEST_ARCHIVES") == "1", "requires sealed local observations")
     def test_recorded_replay_keeps_rejected_evidence_and_uncertainty_separate(self):
         report = live.verified_archive(self.exp)
         result = audit.analyze(self.exp, report)

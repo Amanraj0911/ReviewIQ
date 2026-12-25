@@ -37,7 +37,8 @@ def isolated_postgres():
             return run.stdout.strip()
 
         def start():
-            compose("up", "-d", "--wait", "--wait-timeout", "90")
+            # Test runs must not download an image implicitly. Provision the pinned image first.
+            compose("up", "--pull", "never", "-d", "--wait", "--wait-timeout", "90")
             address, port = compose("port", "postgres", "5432").rsplit(":", 1)
             if address != "127.0.0.1":
                 raise AssertionError("Expected a loopback port.")

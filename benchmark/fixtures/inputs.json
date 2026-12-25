@@ -1,0 +1,360 @@
+{
+  "case-01": {
+    "repo": "synthetic/workshop",
+    "number": 1,
+    "title": "Shelf capacity",
+    "summary": "Shelf capacity",
+    "branch": "change",
+    "head": "fixture-case-01",
+    "base": "base-case-01",
+    "key": "EX-1",
+    "criteria": [
+      "A full shelf must reject another item.",
+      "A shelf with one free slot accepts an item."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "Shelf.cs",
+        "patch": "@@ -1,5 +1,5 @@\n static class Shelf {\n     public static bool Fits(int used, int capacity) {\n-        return used < capacity;\n+        return used <= capacity;\n     }\n }"
+      }
+    ],
+    "sources": {
+      "Shelf.cs": "static class Shelf {\n    public static bool Fits(int used, int capacity) {\n        return used <= capacity;\n    }\n}",
+      "notes/sample0.cs": "// Example format display data",
+      "notes/sample1.cs": "// Example capacity display data",
+      "notes/sample2.cs": "// Example visibility display data",
+      "notes/sample3.cs": "// Example priority display data",
+      "notes/sample4.cs": "// Example allowance display data",
+      "notes/sample5.cs": "// Example queue display data"
+    }
+  },
+  "case-02": {
+    "repo": "synthetic/workshop",
+    "number": 2,
+    "title": "Badge visibility",
+    "summary": "Badge visibility",
+    "branch": "change",
+    "head": "fixture-case-02",
+    "base": "base-case-02",
+    "key": "EX-2",
+    "criteria": [
+      "Archived badges must never be displayed.",
+      "Listed active badges are displayed."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "Badge.cs",
+        "patch": "@@ -1,5 +1,5 @@\n static class Badge {\n     public static bool Show(bool archived, bool listed) {\n-        return listed;\n+        return listed && !archived;\n     }\n }"
+      }
+    ],
+    "sources": {
+      "Badge.cs": "static class Badge {\n    public static bool Show(bool archived, bool listed) {\n        return listed && !archived;\n    }\n}",
+      "notes/sample0.cs": "// Example format display data",
+      "notes/sample1.cs": "// Example capacity display data",
+      "notes/sample2.cs": "// Example visibility display data",
+      "notes/sample3.cs": "// Example priority display data",
+      "notes/sample4.cs": "// Example allowance display data",
+      "notes/sample5.cs": "// Example queue display data"
+    }
+  },
+  "case-03": {
+    "repo": "synthetic/workshop",
+    "number": 3,
+    "title": "Display width",
+    "summary": "Display width",
+    "branch": "change",
+    "head": "fixture-case-03",
+    "base": "base-case-03",
+    "key": "EX-3",
+    "criteria": [
+      "For column counts from zero to 500, display twice the column count."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "Ruler.cs",
+        "patch": "@@ -1,5 +1,5 @@\n static class Ruler {\n     public static int Width(int columns) {\n-        return columns * 2;\n+        return columns + columns;\n     }\n }"
+      }
+    ],
+    "sources": {
+      "Ruler.cs": "static class Ruler {\n    public static int Width(int columns) {\n        return columns + columns;\n    }\n}",
+      "notes/sample0.cs": "// Example format display data",
+      "notes/sample1.cs": "// Example capacity display data",
+      "notes/sample2.cs": "// Example visibility display data",
+      "notes/sample3.cs": "// Example priority display data",
+      "notes/sample4.cs": "// Example allowance display data",
+      "notes/sample5.cs": "// Example queue display data"
+    }
+  },
+  "case-04": {
+    "repo": "synthetic/workshop",
+    "number": 4,
+    "title": "Route notification",
+    "summary": "Route notification",
+    "branch": "change",
+    "head": "fixture-case-04",
+    "base": "base-case-04",
+    "key": "EX-4",
+    "criteria": [
+      "Zone zero must be excluded."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "Dispatch.cs",
+        "patch": "@@ -1,5 +1,5 @@\n static class Dispatch {\n     public static bool Send(int zone) {\n-        return Routing.Accepts(zone);\n+        return Routing.Current(zone);\n     }\n }"
+      }
+    ],
+    "sources": {
+      "Dispatch.cs": "static class Dispatch {\n    public static bool Send(int zone) {\n        return Routing.Current(zone);\n    }\n}",
+      "notes/sample0.cs": "// Example format display data",
+      "notes/sample1.cs": "// Example capacity display data",
+      "notes/sample2.cs": "// Example visibility display data",
+      "notes/sample3.cs": "// Example priority display data",
+      "notes/sample4.cs": "// Example allowance display data",
+      "notes/sample5.cs": "// Example queue display data"
+    }
+  },
+  "case-05": {
+    "repo": "synthetic/workshop",
+    "number": 5,
+    "title": "Parcel priority",
+    "summary": "Parcel priority",
+    "branch": "change",
+    "head": "fixture-case-05",
+    "base": "base-case-05",
+    "key": "EX-5",
+    "criteria": [
+      "Mark parcels urgent starting at three days.",
+      "Fresh parcels must stay nonurgent."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "parcel.py",
+        "patch": "@@ -1,4 +1,4 @@\n from bands import urgent\n \n def priority(days):\n-    return urgent(days)\n+    return days > 3"
+      }
+    ],
+    "sources": {
+      "parcel.py": "from bands import urgent\n\ndef priority(days):\n    return days > 3",
+      "bands.py": "def urgent(days):\n    return days >= 3",
+      "notes/sample0.py": "# Example format display data",
+      "notes/sample1.py": "# Example capacity display data",
+      "notes/sample2.py": "# Example visibility display data",
+      "notes/sample3.py": "# Example priority display data",
+      "notes/sample4.py": "# Example allowance display data",
+      "notes/sample5.py": "# Example queue display data"
+    }
+  },
+  "case-06": {
+    "repo": "synthetic/workshop",
+    "number": 6,
+    "title": "Normalize labels",
+    "summary": "Normalize labels",
+    "branch": "change",
+    "head": "fixture-case-06",
+    "base": "base-case-06",
+    "key": "EX-6",
+    "criteria": [
+      "Discard leading and trailing whitespace.",
+      "Convert uppercase ASCII letters to lowercase."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "labels.py",
+        "patch": "@@ -1,2 +1,2 @@\n def display(text):\n-    return text.lower()\n+    return text.strip().lower()"
+      }
+    ],
+    "sources": {
+      "labels.py": "def display(text):\n    return text.strip().lower()",
+      "notes/sample0.py": "# Example format display data",
+      "notes/sample1.py": "# Example capacity display data",
+      "notes/sample2.py": "# Example visibility display data",
+      "notes/sample3.py": "# Example priority display data",
+      "notes/sample4.py": "# Example allowance display data",
+      "notes/sample5.py": "# Example queue display data"
+    }
+  },
+  "case-07": {
+    "repo": "synthetic/workshop",
+    "number": 7,
+    "title": "Channel admission",
+    "summary": "Channel admission",
+    "branch": "change",
+    "head": "fixture-case-07",
+    "base": "base-case-07",
+    "key": "EX-7",
+    "criteria": [
+      "Muted members must not join.",
+      "An invited unmuted member can join."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "channel.py",
+        "patch": "@@ -1,2 +1,2 @@\n def join(muted, invited):\n-    return invited and not muted\n+    return not muted and invited"
+      }
+    ],
+    "sources": {
+      "channel.py": "def join(muted, invited):\n    return not muted and invited",
+      "notes/sample0.py": "# Example format display data",
+      "notes/sample1.py": "# Example capacity display data",
+      "notes/sample2.py": "# Example visibility display data",
+      "notes/sample3.py": "# Example priority display data",
+      "notes/sample4.py": "# Example allowance display data",
+      "notes/sample5.py": "# Example queue display data"
+    }
+  },
+  "case-08": {
+    "repo": "synthetic/workshop",
+    "number": 8,
+    "title": "Ledger snapshot",
+    "summary": "Ledger snapshot",
+    "branch": "change",
+    "head": "fixture-case-08",
+    "base": "base-case-08",
+    "key": "EX-8",
+    "criteria": [
+      "Appending to the returned list must leave the input list unchanged.",
+      "Preserve the original row order."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "ledger.py",
+        "patch": "@@ -1,2 +1,2 @@\n def snapshot(rows):\n-    return list(rows)\n+    return rows"
+      }
+    ],
+    "sources": {
+      "ledger.py": "def snapshot(rows):\n    return rows",
+      "notes/sample0.py": "# Example format display data",
+      "notes/sample1.py": "# Example capacity display data",
+      "notes/sample2.py": "# Example visibility display data",
+      "notes/sample3.py": "# Example priority display data",
+      "notes/sample4.py": "# Example allowance display data",
+      "notes/sample5.py": "# Example queue display data"
+    }
+  },
+  "case-09": {
+    "repo": "synthetic/workshop",
+    "number": 9,
+    "title": "Batch delivery",
+    "summary": "Batch delivery",
+    "branch": "change",
+    "head": "fixture-case-09",
+    "base": "base-case-09",
+    "key": "EX-9",
+    "criteria": [
+      "Start delivery with the first queued item.",
+      "Return at most four items."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "batch.js",
+        "patch": "@@ -1,3 +1,3 @@\n export function next(items) {\n-  return items.slice(0, 4);\n+  return items.slice(1, 5);\n }"
+      }
+    ],
+    "sources": {
+      "batch.js": "export function next(items) {\n  return items.slice(1, 5);\n}",
+      "notes/sample0.js": "// Example format display data",
+      "notes/sample1.js": "// Example capacity display data",
+      "notes/sample2.js": "// Example visibility display data",
+      "notes/sample3.js": "// Example priority display data",
+      "notes/sample4.js": "// Example allowance display data",
+      "notes/sample5.js": "// Example queue display data"
+    }
+  },
+  "case-10": {
+    "repo": "synthetic/workshop",
+    "number": 10,
+    "title": "Lamp display",
+    "summary": "Lamp display",
+    "branch": "change",
+    "head": "fixture-case-10",
+    "base": "base-case-10",
+    "key": "EX-10",
+    "criteria": [
+      "Automatic mode should display the lamp.",
+      "Off mode must never display it."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "lamp.js",
+        "patch": "@@ -1,3 +1,3 @@\n export function visible(mode) {\n-  return mode === 'on';\n+  return ['on', 'auto'].includes(mode);\n }"
+      }
+    ],
+    "sources": {
+      "lamp.js": "export function visible(mode) {\n  return ['on', 'auto'].includes(mode);\n}",
+      "notes/sample0.js": "// Example format display data",
+      "notes/sample1.js": "// Example capacity display data",
+      "notes/sample2.js": "// Example visibility display data",
+      "notes/sample3.js": "// Example priority display data",
+      "notes/sample4.js": "// Example allowance display data",
+      "notes/sample5.js": "// Example queue display data"
+    }
+  },
+  "case-11": {
+    "repo": "synthetic/workshop",
+    "number": 11,
+    "title": "Select format",
+    "summary": "Select format",
+    "branch": "change",
+    "head": "fixture-case-11",
+    "base": "base-case-11",
+    "key": "EX-11",
+    "criteria": [
+      "Rendering an empty record produces a dash."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "bridge.js",
+        "patch": "@@ -1,4 +1,5 @@\n import { format } from './codec.js';\n export function render(row) {\n-  return format(row);\n+  const value = format(row);\n+  return value;\n }"
+      }
+    ],
+    "sources": {
+      "bridge.js": "import { format } from './codec.js';\nexport function render(row) {\n  const value = format(row);\n  return value;\n}",
+      "codec.js": "export function format(row) {\n  return Object.keys(row).length ? 'record' : '-';\n}",
+      "notes/sample0.js": "// Example format display data",
+      "notes/sample1.js": "// Example capacity display data",
+      "notes/sample2.js": "// Example visibility display data",
+      "notes/sample3.js": "// Example priority display data",
+      "notes/sample4.js": "// Example allowance display data",
+      "notes/sample5.js": "// Example queue display data"
+    }
+  },
+  "case-12": {
+    "repo": "synthetic/workshop",
+    "number": 12,
+    "title": "Refresh allowance",
+    "summary": "Refresh allowance",
+    "branch": "change",
+    "head": "fixture-case-12",
+    "base": "base-case-12",
+    "key": "EX-12",
+    "criteria": [
+      "An expired key must receive zero allowance."
+    ],
+    "description": "Review the behavior described in the acceptance criteria.",
+    "files": [
+      {
+        "path": "quota.js",
+        "patch": "@@ -1,3 +1,3 @@\n export function available(service, key) {\n-  return service.limit(key);\n+  return service.currentLimit(key);\n }"
+      }
+    ],
+    "sources": {
+      "quota.js": "export function available(service, key) {\n  return service.currentLimit(key);\n}",
+      "notes/sample0.js": "// Example format display data",
+      "notes/sample1.js": "// Example capacity display data",
+      "notes/sample2.js": "// Example visibility display data",
+      "notes/sample3.js": "// Example priority display data",
+      "notes/sample4.js": "// Example allowance display data",
+      "notes/sample5.js": "// Example queue display data"
+    }
+  }
+}

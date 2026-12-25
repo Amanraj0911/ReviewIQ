@@ -1,112 +1,105 @@
 # ReviewIQ
 
-Review a GitHub pull request against a Jira Cloud ticket and the surrounding code. Version 0.1 is a read-only local prototype. It includes an offline C# example, an optional live import, a review history and a dashboard for inspecting the evidence.
+ReviewIQ helps a reviewer check a pull request against a Jira Cloud ticket. A change can pass its new test and still break an existing rule. In the sample, a duplicate-payment guard also rejects legitimate retries. Follow the finding from the requirement to the changed line and the retry policy in another file.
 
-## Run it on Windows
+This is a local, single-user review assistant. It reads GitHub and Jira, shows **Met**, **Gap** or **Unverified** for each requirement, and keeps the evidence with the report. The reviewer decides whether to approve the change. ReviewIQ never posts a review or updates a ticket.
 
-1. Extract the complete archive. Use Python 3.11 or newer. Development used Python 3.12.
-2. Double-click **start.cmd**. The first run creates a virtual environment and installs packages from PyPI. Keep the console open.
-3. Visit **http://127.0.0.1:8787**. Stop with Ctrl+C.
+## Try the sample
 
-Alternatively, run the following commands from the extracted project directory in PowerShell.
+Use Python 3.12 and a modern browser. From the repository root in PowerShell, check that `python` resolves to that interpreter. Only the installation step needs package access.
 
 ~~~powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn reviewiq.app:app --host 127.0.0.1 --port 8787
+python --version
+python -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pip install -r requirements.txt
+$env:PYTHON_DOTENV_DISABLED = '1'
+$env:REVIEWIQ_DATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+& $py -m uvicorn reviewiq.app:app --host 127.0.0.1 --port 8787
 ~~~
 
-On macOS or Linux use the following.
+Open [the local dashboard](http://127.0.0.1:8787). In PR **#142**, open **AC 2**, inspect `RetryPolicy.cs`, then try **Compare without context**. Restore context and choose **View fix → Test the fix**. Use **History** to compare saved results. The initial preview is unsaved. Stop with Ctrl+C.
 
-~~~sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn reviewiq.app:app --host 127.0.0.1 --port 8787
+The [four-minute walkthrough](docs/dashboard.md#four-minute-offline-demo) uses deterministic checks on synthetic C# snippets. It needs no credentials, model, Docker or paid API. You can also paste a diff, ticket and base sources as JSON. With AI off, arbitrary inputs show evidence and leave verdicts unverified.
+
+## How a review works
+
+~~~mermaid
+flowchart TD
+    UI[JavaScript dashboard] --> API[FastAPI and Python]
+    API --> Classic[Sample, JSON or Classic import]
+    API --> Indexed[Indexed GitHub import]
+    Cloud[GitHub PR and Jira criteria] --> Classic
+    Cloud --> Indexed
+    Classic --> Local[Sample rules or local retrieval]
+    Indexed --> Pins[Verify comparison base and head]
+    Pins --> KB[(PostgreSQL 16 and pgvector)]
+    Jina[Jina ONNX on CPU] --> KB
+    KB --> Evidence[Changed lines and matching source]
+    Evidence --> UI
+    Evidence -->|Consent| AI[Gemini]
+    Local -->|Consent| AI
+    Local --> Check[Validate evidence and findings]
+    AI --> Check
+    Check --> History[(SQLite reports)]
+    History --> UI
 ~~~
 
-## First review in two minutes
+1. **Import.** Classic is the initial mode. Choose **Use indexed repository context** for a GitHub PR to resolve its stable repository ID, comparison base, head and Jira criteria.
+2. **Prepare evidence.** Index missing revisions, reuse compatible chunks and verify changed lines separately from search. **Prepare evidence** shows coverage without calling Gemini or saving a review.
+3. **Assess with consent.** **Run AI review** prepares fresh evidence. The server resolves issued citation IDs to exact source, checks the proposed side and rejects unsupported references. Findings appear inline on eligible additions or in a summary. Incomplete mandatory evidence blocks generation. Limited supporting context is reported and may still permit generation. Stale results are discarded.
+4. **Inspect and save.** Reopen immutable reports without provider calls, export JSON or confirm **Review latest revision** to fetch fresh inputs. SQLite keeps the latest 30 reports and up to 500 cached blobs.
 
-1. Open the workspace. The sample PR is designed to prevent duplicate payments. The guard at PaymentService.cs line 40 rejects every existing record.
-2. Open **RetryPolicy.cs** in the finding. Line 5 allows failed payments to retry. The guard breaks Jira criterion 2. Open the criterion for the explanation.
-3. Select **Compare without context**. With no policy excerpt, the sample marks the retry check unverified. Turn context back on.
-4. Select **View fix** and **Test the fix**. This loads a second diff, calls the sample checker again and preserves the original code. The corrected guard uses the existing retry policy.
-5. Open **History** to compare runs. **Export** downloads the current report as JSON. The initial preview is unsaved.
+**V1 indexed default (Configuration A)** uses pinned Jina v2 code embeddings (768 dimensions), exact cosine search, Semantic Top-K 5 per criterion per revision, `review-v5-persistent`, `rows-v1` and `existing-v1` allocation. Classic uses request-local retrieval and a separate V4 assessment contract. Missing dependencies never select another indexed strategy.
 
-The sample uses narrow deterministic checks written for this fixture. It demonstrates the review workflow. It cannot quantify AI performance, prove correctness or establish that a payment flow is safe under concurrency. The C# fragments are example data, not a compiled payment service.
+**Experimental** options include BM25 and hybrid comparisons on the indexed path, V6 behavioral assessment, grouped evidence and adaptive allocation. The dashboard offers no tuning controls. Hosted jobs, webhooks and GitHub publication remain [future work](docs/architecture.md#planned-hosted-architecture).
 
-The standalone HTML file is a separate offline walkthrough of four saved sample outputs. It requires no installation. The Python application computes results and supports real inputs.
+## Configure optional integrations
 
-## Bring your own diff
+In a fresh terminal, copy [the template](.env.example) to `.env` only if absent. Use a permission-cleared repository and a test ticket. Restart after configuration. **Connections** checks setting presence only.
 
-Choose **New review → Paste a PR, ticket and source files as JSON**. Edit the prefilled example. Each file has a path and unified patch beginning with an @@ header and accurate line counts. Sources map paths to base-revision text. The optional source snapshot is used to search for evidence. For real inputs with Gemini off, the app displays the retrieved evidence and marks the requirements unverified. The sample rules never run on arbitrary code.
-
-## Optional network connections
-
-Use a personal sandbox repo and a test Jira project. From PowerShell, run the following once.
-
-~~~powershell
-Copy-Item .env.example .env
-notepad .env
-~~~
-
-| Setting | How to fill it |
+| Integration | Settings and prerequisites |
 | --- | --- |
-| GITHUB_REPO | One allowed repository in owner/repo format |
-| GITHUB_TOKEN | Optional on public repositories. For a private repository grant read access to pull requests, contents and metadata only. |
-| JIRA_SITE | Tenant hostname such as example.atlassian.net without a scheme or slash |
-| JIRA_EMAIL, JIRA_TOKEN | Email and API token for a Jira Cloud account with issue read access using basic authentication |
-| JIRA_CRITERIA_FIELD | Optional customfield_12345 containing plain text or an Atlassian document with one criterion per line |
-| GEMINI_API_KEY, GEMINI_MODEL | A key and model ID available to your account that support generateContent with JSON responses. Use the model ID without the models/ prefix. |
-| EMBEDDING_MODEL_DIR | Optional local Sentence Transformers model directory. Leave empty for local BM25 search. |
+| GitHub | `GITHUB_REPO=owner/repository` and optional `GITHUB_TOKEN=<read-only-token>`. Put one uppercase Jira key such as PAY-1234 in the branch or PR title. |
+| Jira Cloud | `JIRA_SITE=example.atlassian.net`, `JIRA_EMAIL=<account>`, `JIRA_TOKEN=<read-token>`. Use an Acceptance Criteria section or `JIRA_CRITERIA_FIELD`. |
+| Gemini | Set `GEMINI_API_KEY=<key>` and `GEMINI_MODEL=<structured-output-model-id>` only for consented AI reviews. |
+| Indexed context | Set `REVIEWIQ_PG_PASSWORD=<unique-local-password>`. Start the pinned Compose service, probe and migrate a dedicated database, then provision the separate CPU environment and set `REVIEWIQ_KB_MODEL_DIR=<absolute-model-directory>`. |
 
-Restart the server after editing settings. **Connections** checks for setting presence only. **New review → Import from GitHub and Jira Cloud** accepts a PR number. Put a single uppercase Jira key such as PAY-1234 in the branch or PR title. Use a configured criteria field or end the Jira description with an Acceptance Criteria heading and one item per line. Missing criteria fall back to a single summary check with a visible warning.
+Follow the [local setup commands](docs/local-setup.md) and [configured dashboard guide](docs/dashboard.md#start-the-configured-dashboard). **Keep the server on loopback.** There is no multi-user authentication. Indexed preparation reads GitHub and Jira and can persist plaintext code and vectors. Enabling AI sends ticket details, PR metadata, changes and selected code to Google and may incur charges. Keep credentials, databases, reports and exports private.
 
-The Gemini checkbox is off by default. Turning it on sends the ticket, changed code and retrieved excerpts to Google. API usage may incur charges. Keep tokens in .env, out of Git, screenshots, prompts and pasted examples. The app never posts a review or updates Jira. Keep it bound to loopback. There is no multi-user authentication.
+## What the measurements show
 
-## How it works
+These are historical measurements. Retrieval scores measure whether useful source was found. Citation checks establish provenance. Neither establishes that a verdict follows from the code.
 
-| Module | Responsibility |
-| --- | --- |
-| reviewiq/app.py | FastAPI routes, local origin checks and provider error responses |
-| reviewiq/connectors.py | Read GitHub PR metadata, patches, Git trees and blobs. Flatten Jira documents and call Gemini when enabled. |
-| reviewiq/domain.py | Parse hunk counts and keep separate old and new line numbers |
-| reviewiq/index.py | Split files into 48-line windows with a 12-line overlap. Rank using BM25. Optionally combine local embedding and lexical rankings using reciprocal rank fusion. |
-| reviewiq/engine.py | Prepare the review prompt, handle the sample checks, validate findings and mark unsupported criteria unknown |
-| reviewiq/store.py | SQLite storage for the most recent 30 reports and up to 500 cached source blobs keyed by repository and blob SHA |
-| web/ | Browser dashboard built with plain JavaScript and CSS |
+| [Synthetic retrieval](docs/persistent-benchmark.md) at K = 5 | Recall | Precision | MRR | nDCG |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | .719 | .2375 | .557 | .586 |
+| Semantic | .938 | .3000 | .846 | .818 |
+| Hybrid | .938 | .3000 | .771 | .797 |
 
-The default path needs no vector service. For optional hybrid retrieval, install sentence-transformers in the virtual environment and provide a trusted, locally downloaded compatible model via EMBEDDING_MODEL_DIR. Embeddings are recalculated per request. The hybrid path has not been tested with a real model.
+The 36-query study separated repositories and languages. The table averages 16 held-out queries with labeled evidence. Recall counts distinct targets and precision counts relevant chunks. Semantic and hybrid each filled all ten slots on two negative controls with irrelevant matches. Semantic ranked matches earlier on average at five. Hybrid had higher recall at three.
 
-### Constraints to know
-
-- A live import compares base and head SHAs before and after reading the changed files. It rejects patchless or incomplete diffs, more than 40 changed files and more than 80,000 patch characters.
-- Retrieval uses the base branch snapshot. It considers up to 30 supported source files of at most 60 KB each ranked by path overlap. It returns up to five matching excerpts. Base code can be superseded by the new diff. Each excerpt is capped at 3,500 characters.
-- A supported verdict must point to an added line. Cited source lines must exactly match a retrieved line after trimming whitespace. Checks without usable evidence become unknown. This verifies locations and quotes, not the truth of the model's reasoning. Removal-only changes need human review.
-- History, cached code and exported JSON contain plaintext. Close the app and remove the local .data directory to clear stored reviews and cached sources. Exported reports are separate.
-- This first slice uses synchronous requests, FastAPI, JavaScript and SQLite. Next milestones include a GitHub App webhook, durable background jobs, an incrementally updated pgvector index and an evaluation set. ASP.NET Core and Next.js are not part of this build.
+- **Behavioral error.** In the [historical payment review](docs/requirement-correctness.md), V5 got 3/4 criteria right and 16/16 references were valid. It incorrectly marked AC3 Met. The retry policy existed, but the proposed guard stopped failed payments from reaching it. This was a false negative.
+- **Why retain A?** In the [synthetic development screen](docs/minimum-screening.md), 12 requests returned and only eight passed every assessment check. The screen used scripted candidates. Existing and adaptive allocation selected the same source coordinates on all 16 development cases. Two supplemental targets exceeded the five-citation cap. This partial comparison could not justify promotion or establish general accuracy.
 
 ## Tests
 
-Run these from the project root with your virtual environment active.
+From the repository root with the base environment installed, use Node.js 22 for the renderer. These checks use temporary history and mocked providers.
 
-~~~sh
-python -m unittest discover -s tests -v
-python make_demo.py
-node tests/demo.test.cjs
+~~~powershell
+$py = '.\.venv\Scripts\python.exe'
+$env:PYTHON_DOTENV_DISABLED = '1'
+$env:REVIEWIQ_DATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+& $py -B -m unittest discover -s tests -v
+$demo = Join-Path $env:TEMP ("ReviewIQ-" + [guid]::NewGuid().ToString() + ".html")
+& $py -B make_demo.py $demo
+node tests/demo.test.cjs $demo
 ~~~
 
-The backend tests use simulated GitHub, Jira and Gemini responses and a temporary database. The Node test checks rendering and interactions with a minimal DOM substitute. It does not check visual layout. A real browser test is provided separately. With the app running and default sample settings, run it in another terminal.
+Open the generated HTML for four precomputed sample results. See [test prerequisites and opt-ins](docs/local-setup.md#verification), [browser checks](docs/dashboard.md#reproduce-verification) and [benchmark protocols](benchmark/README.md). A clean copy needs no private experiment records.
 
-~~~sh
-python -m pip install playwright
-python -m playwright install chromium
-python tests/browser_smoke.py
-~~~
+## Engineering references
 
-For an honest benchmark, label test PRs before running the model, include clean changes and compare the same model with retrieval on and off. Count correct findings, false alarms, missed defects and unverified cases separately. Report sample size alongside any rate.
+[Architecture](docs/architecture.md) · [Incremental indexing](docs/incremental-indexing.md) · [Semantic search](docs/semantic-search.md) · [Evidence policy](docs/evidence-policy.md) · [Persistent review](docs/persistent-review.md) · [Classic benchmark](docs/phase-2-benchmark.md)
 
-## References
-
-The feature design was inspired by [CodeRubric](https://github.com/i-am-sushant/CodeRubric), [CodeCrow](https://github.com/rostilos/CodeCrow) and [AI Code Reviewer](https://github.com/AmelBecic/ai-code-reviewer). The implementation and sample data were written independently for this project. Icons are from Lucide under the notices in LICENSE-icons.txt.
-
-Provider documentation for [GitHub PRs](https://docs.github.com/en/rest/pulls/pulls), [Git trees](https://docs.github.com/en/rest/git/trees), [Jira Cloud issues](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) and [Gemini generation](https://ai.google.dev/api/generate-content).
+Design references include [CodeRubric](https://github.com/i-am-sushant/CodeRubric), [CodeCrow](https://github.com/rostilos/CodeCrow) and [AI Code Reviewer](https://github.com/AmelBecic/ai-code-reviewer). ReviewIQ's implementation and sample data were written independently. See the [Lucide icon notices](LICENSE-icons.txt).

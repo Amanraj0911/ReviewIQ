@@ -12,6 +12,7 @@ class Patch(BaseModel):
 
 class PullRequest(BaseModel):
     repo: str = Field(min_length=1, max_length=180)
+    repository_id: int | None = Field(default=None, gt=0)
     number: int = Field(gt=0)
     title: str = Field(min_length=1, max_length=300)
     branch: str = Field(min_length=1, max_length=300)
@@ -53,12 +54,23 @@ HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*")
 def parse_patch(patch: Patch):
     rows = []
     old = new = remaining_old = remaining_new = 0
+    old_end = new_end = 0
     for raw in patch.patch.splitlines():
         hunk = HEADER.fullmatch(raw)
         if hunk:
             if remaining_old or remaining_new:
                 raise ValueError("Incomplete diff hunk.")
             old, remaining_old, new, remaining_new = map(int, hunk.groups("1"))
+            # Nonempty ranges are 1-based. An empty range starts after the
+            # indicated line. Compare both as zero-based half-open intervals.
+            old_start = old - int(remaining_old > 0)
+            new_start = new - int(remaining_new > 0)
+            if old_start < old_end or new_start < new_end:
+                raise ValueError("Invalid, overlapping or unordered diff coordinates.")
+            if not remaining_old and not remaining_new:
+                raise ValueError("Empty diff hunk.")
+            old_end = old_start + remaining_old
+            new_end = new_start + remaining_new
             rows.append(dict(kind="hunk", text=raw, old=None, new=None))
             continue
         if raw == r"\ No newline at end of file":

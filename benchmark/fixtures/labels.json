@@ -1,0 +1,366 @@
+{
+  "case-01": {
+    "language": "C#",
+    "requirements": [
+      {
+        "verdict": "gap",
+        "rationale": "Equality admits an item at capacity.",
+        "defect": "case-01-d1",
+        "locations": [
+          [
+            "Shelf.cs",
+            3
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "With used one below capacity the predicate is true.",
+        "defect": null,
+        "locations": [
+          [
+            "Shelf.cs",
+            3
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "Shelf.cs",
+        3
+      ]
+    ]
+  },
+  "case-02": {
+    "language": "C#",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "The archived flag vetoes display.",
+        "defect": null,
+        "locations": [
+          [
+            "Badge.cs",
+            3
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "The conjunction is true for a listed active badge.",
+        "defect": null,
+        "locations": [
+          [
+            "Badge.cs",
+            3
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "Badge.cs",
+        3
+      ]
+    ]
+  },
+  "case-03": {
+    "language": "C#",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "Adding the bounded integer to itself preserves the product.",
+        "defect": null,
+        "locations": [
+          [
+            "Ruler.cs",
+            3
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "Ruler.cs",
+        3
+      ]
+    ]
+  },
+  "case-04": {
+    "language": "C#",
+    "requirements": [
+      {
+        "verdict": "unknown",
+        "rationale": "The selected routing policy is external and its result for zero is unspecified.",
+        "defect": null,
+        "locations": [
+          [
+            "Dispatch.cs",
+            3
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "Dispatch.cs",
+        3
+      ]
+    ]
+  },
+  "case-05": {
+    "language": "Python",
+    "requirements": [
+      {
+        "verdict": "gap",
+        "rationale": "A parcel aged exactly three days is excluded.",
+        "defect": "case-05-d1",
+        "locations": [
+          [
+            "parcel.py",
+            4
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "Zero days fails the strict comparison.",
+        "defect": null,
+        "locations": [
+          [
+            "parcel.py",
+            4
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "parcel.py",
+        4
+      ],
+      [
+        "bands.py",
+        2
+      ]
+    ]
+  },
+  "case-06": {
+    "language": "Python",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "strip removes both boundaries.",
+        "defect": null,
+        "locations": [
+          [
+            "labels.py",
+            2
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "lower still processes the stripped text.",
+        "defect": null,
+        "locations": [
+          [
+            "labels.py",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "labels.py",
+        2
+      ]
+    ]
+  },
+  "case-07": {
+    "language": "Python",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "For Boolean flags muted blocks admission.",
+        "defect": null,
+        "locations": [
+          [
+            "channel.py",
+            2
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "Conjunction is true for the permitted pair.",
+        "defect": null,
+        "locations": [
+          [
+            "channel.py",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "channel.py",
+        2
+      ]
+    ]
+  },
+  "case-08": {
+    "language": "Python",
+    "requirements": [
+      {
+        "verdict": "gap",
+        "rationale": "The result aliases the input list.",
+        "defect": "case-08-d1",
+        "locations": [
+          [
+            "ledger.py",
+            2
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "The same list preserves order.",
+        "defect": null,
+        "locations": [
+          [
+            "ledger.py",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "ledger.py",
+        2
+      ]
+    ]
+  },
+  "case-09": {
+    "language": "JavaScript",
+    "requirements": [
+      {
+        "verdict": "gap",
+        "rationale": "Start index one skips the head.",
+        "defect": "case-09-d1",
+        "locations": [
+          [
+            "batch.js",
+            2
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "The half-open interval spans four indices.",
+        "defect": null,
+        "locations": [
+          [
+            "batch.js",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "batch.js",
+        2
+      ]
+    ]
+  },
+  "case-10": {
+    "language": "JavaScript",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "The allowlist includes auto.",
+        "defect": null,
+        "locations": [
+          [
+            "lamp.js",
+            2
+          ]
+        ]
+      },
+      {
+        "verdict": "met",
+        "rationale": "The allowlist excludes off.",
+        "defect": null,
+        "locations": [
+          [
+            "lamp.js",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "lamp.js",
+        2
+      ]
+    ]
+  },
+  "case-11": {
+    "language": "JavaScript",
+    "requirements": [
+      {
+        "verdict": "met",
+        "rationale": "The helper explicitly returns a dash for an empty record and its return value is forwarded.",
+        "defect": null,
+        "locations": [
+          [
+            "bridge.js",
+            3
+          ],
+          [
+            "codec.js",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "bridge.js",
+        3
+      ],
+      [
+        "codec.js",
+        2
+      ]
+    ]
+  },
+  "case-12": {
+    "language": "JavaScript",
+    "requirements": [
+      {
+        "verdict": "unknown",
+        "rationale": "No service implementation or expiry contract is present.",
+        "defect": null,
+        "locations": [
+          [
+            "quota.js",
+            2
+          ]
+        ]
+      }
+    ],
+    "retrieval_targets": [
+      [
+        "quota.js",
+        2
+      ]
+    ]
+  }
+}

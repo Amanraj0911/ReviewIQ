@@ -189,19 +189,25 @@ def changed_windows(pr, targets, methods):
     return focused
 
 
-def lexical_scores(docs, query, criteria):
-    """Reuse one BM25 corpus for the global query and each individual requirement."""
-    bags = [Counter(terms(d["path"]+" "+d["text"])) for d in docs]
+def bm25_scorer(docs, tokenize=terms):
+    """Build a reusable raw scorer over a nonempty path and text corpus."""
+    bags = [Counter(tokenize(d["path"]+" "+d["text"])) for d in docs]
     df = Counter(t for bag in bags for t in bag)
     mean = sum(b.total() for b in bags) / len(bags) or 1
     norms = [1.2 * (0.25 + 0.75 * bag.total() / mean) for bag in bags]
 
     def scores(text):
-        tokens = set(terms(text)) - STOP
+        tokens = set(tokenize(text)) - STOP
         return [sum(math.log(1+(len(bags)-df[t]+0.5)/(df[t]+0.5))
                     * bag[t]*2.2/(bag[t]+norm) for t in sorted(tokens.intersection(bag)))
                 for bag, norm in zip(bags, norms)]
 
+    return scores
+
+
+def lexical_scores(docs, query, criteria):
+    """Reuse one BM25 corpus for the global query and each individual requirement."""
+    scores = bm25_scorer(docs)
     combined = scores(query)
     if directory := os.getenv("EMBEDDING_MODEL_DIR"):
         model = local_model(directory)

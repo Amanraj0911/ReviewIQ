@@ -22,7 +22,13 @@ def database():
 
 def remember(report):
     with database() as db:
-        db.execute("INSERT INTO reports VALUES (?,?)", (report["id"], json.dumps(report)))
+        body = json.dumps(report)
+        inserted = db.execute("INSERT INTO reports VALUES (?,?) ON CONFLICT(id) DO NOTHING", (report["id"], body))
+        if not inserted.rowcount:
+            saved = db.execute("SELECT body FROM reports WHERE id=?", (report["id"],)).fetchone()
+            if saved[0] != body:
+                raise sqlite3.IntegrityError("Conflicting immutable report.")
+            return
         db.execute("DELETE FROM reports WHERE rowid NOT IN "
                    "(SELECT rowid FROM reports ORDER BY rowid DESC LIMIT 30)")
 
@@ -31,8 +37,13 @@ def recent():
     with database() as db:
         for (body,) in db.execute("SELECT body FROM reports ORDER BY rowid DESC"):
             r = json.loads(body)
-            yield {k:r[k] for k in ("id","repo","number","title","engine","created","source")} | {
-                "issues": len(r["findings"])}
+            item = {k:r[k] for k in ("id","repo","number","title","engine","created","source",
+                                     "workflow","status","preparation_status","head") if k in r}
+            item["issues"] = len(r["findings"])
+            if r.get("checks"):
+                item["gaps"] = sum(c.get("status") == "gap" for c in r["checks"])
+                item["unverified"] = sum(c.get("status") not in ("met","gap") for c in r["checks"])
+            yield item
 
 
 def lookup(key):

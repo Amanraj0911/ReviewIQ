@@ -105,5 +105,20 @@ const click = act=>vm.runInContext('action({dataset:{act:'+JSON.stringify(act)+'
     await click("check:"+id);
     assert.match(els["#dialog"].innerHTML,text);
   }
-  console.log("Standalone review, evidence, inline and summary placement, legacy reports, fix, comparison, history, diagnostics and escaping passed.");
+  const renderRow=row=>{
+    context.row=row;
+    return vm.runInContext("historyRow(row,0)",context);
+  };
+  const legacyRow=renderRow({title:"Old <img>",number:7,issues:1,engine:"Gemini"});
+  assert.match(legacyRow,/Classic.*1 finding/s);
+  assert.doesNotMatch(legacyRow,/All assessed as met|Undefined|Invalid Date|<img>/i);
+  const limitedRow=renderRow({title:"Retry",number:7,workflow:"persistent",gaps:0,unverified:1});
+  assert.match(limitedRow,/Persistent.*Manual review needed.*0 gaps.*1 unverified requirement</s);
+  const persistent={number:7,source:"github",workflow:"persistent",repository_id:42,retrieval:"hybrid",top_k:2};
+  context.saved=persistent;
+  for(const diff of [{number:8},{repository_id:55},{workflow:"classic"},{retrieval:"semantic"},{top_k:5}]){
+    context.fresh={...persistent,...diff};
+    assert.equal(vm.runInContext('current=saved; matchesRequest(fresh,{},"reviews/prev/latest")',context),false);
+  }
+  console.log("Standalone review, evidence, placement, legacy reports, fix, comparison, history, diagnostics, escaping and latest identity passed.");
 })().catch(err=>{console.error(err.message.slice(0,650));process.exitCode=1});

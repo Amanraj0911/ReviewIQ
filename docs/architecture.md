@@ -5,7 +5,13 @@
 ```mermaid
 flowchart LR
     UI[JavaScript dashboard] --> API[FastAPI]
-    API --> Engine[Python review engine]
+    API --> Engine[Classic Python review engine]
+    API --> Prep[Indexed preparation]
+    Prep --> KB[(PostgreSQL and pgvector)]
+    Prep --> Coverage[Evidence coverage]
+    Coverage --> UI
+    Prep --> Persistent[Consented V5 persistent assessment]
+    Persistent --> Verify
     Engine --> Inputs[Sample, manual input or live import]
     Inputs --> GH[GitHub PR and pinned head tree]
     Inputs --> Jira[Jira Cloud]
@@ -23,7 +29,166 @@ flowchart LR
 
 The browser submits reviews synchronously. GitHub imports check the target and proposed revisions around patch acquisition. Source lookup uses the proposed head SHA and immutable blobs. An inaccessible proposed tree fails the import. Manual inputs and sample sources follow the historical base-source convention. Each new excerpt carries its side and the revision when supplied. A source anchor is a location in a file snapshot. The changed-line anchor is separately located in the PR diff.
 
-Retrieval ranks a bounded selection of files and excerpts using BM25 with optional local embeddings. It can miss relevant files. An accepted quote identifies text and location. Its relevance to the requirement still needs human judgment. The offline HTML embeds the four precomputed sample reports.
+Classic retrieval ranks a bounded selection of files and excerpts using BM25 with optional local embeddings. It can miss relevant files. An accepted quote identifies text and location. Its relevance to the requirement still needs human judgment. The offline HTML embeds the four precomputed sample reports.
+
+## Phase 3A local database foundation
+
+```mermaid
+flowchart LR
+    Browser[Dashboard] --> API[FastAPI review routes]
+    API --> SQLite[(SQLite history and blob cache)]
+    Operator[Health CLI] -->|Psycopg on loopback| PG[(PostgreSQL 16 with pgvector)]
+    SQL[10-vector.sql] -->|First boot or explicit initialization| PG
+    PG --> Volume[Docker named volume]
+```
+
+The dashboard review API opens SQLite connections on demand. A separate Python module owns PostgreSQL configuration, scoped synchronous connections and the operator probe. FastAPI startup and ordinary review requests open no PostgreSQL connections. The opt-in preparation service uses the knowledge-base reader and writer, which commit successful transactions, roll back on exceptions and close connections.
+
+Compose runs one version- and digest-pinned upstream pgvector image. Only the selected database settings reach the container. A TCP `pg_isready` check signals server readiness. The Python probe separately authenticates, executes a scalar query, checks the installed extension in the current database and computes Euclidean distance between two bound vector literals. The expected result is 5. The probe performs no writes. Connection and statement timeouts bound normal failure paths. Only fixed status codes or a sanitized database exception cross the module boundary.
+
+Fresh clusters run the initialization SQL automatically. Existing clusters need the same idempotent SQL applied to the intended database with an authorized role. Storage persists in a project-scoped volume. This local bootstrap role can install extensions. A hosted service will need separate provisioning and application privileges.
+
+See the [local setup, health checks and isolated integration test](local-setup.md#postgresql-and-pgvector). The infrastructure follows the [upstream pgvector image](https://github.com/pgvector/pgvector#docker), [PostgreSQL image initialization](https://hub.docker.com/_/postgres) and [Psycopg connection lifecycle](https://www.psycopg.org/psycopg3/docs/basic/usage.html).
+
+## Phase 3B persistent knowledge base
+
+An explicit migration command provisions revision-scoped PostgreSQL storage. The knowledge-base API writes immutable files and verified manual chunks in caller-controlled transactions. Stable GitHub IDs survive repository renames. Indexing runs seal an explicit file manifest before a snapshot becomes eligible. Variable-dimension vectors are bound to a specific model configuration. The current review engine continues to retrieve context from its request-local snapshots. See the [entity diagram, constraints, lifecycle and migration procedure](knowledge-base.md).
+
+## Phase 3C local embedding generation
+
+```mermaid
+flowchart LR
+    Manifest[Explicit snapshot] --> Seal[Verify and seal immutable sources]
+    Seal --> Lines[Token-budgeted whole-line chunks]
+    Lines --> Local[Pinned Jina ONNX provider]
+    Local --> DB[(PostgreSQL chunks and vectors)]
+    DB --> Coverage[Revision, strategy and model coverage]
+```
+
+Migration 002 records completed embedding coverage. A failed embedding transaction leaves the source seal available for retry. The readiness query checks the marker and actual counts. No live review consumes these vectors in Phase 3C. See the [local embedding design](local-embeddings.md).
+
+## Phases 3D and 3E persistent retrieval
+
+The [semantic command](semantic-search.md) and [hybrid command](hybrid-retrieval.md) share query validation, model lookup, coverage checks and exact cosine search. These local readers run independently of review requests.
+
+```mermaid
+flowchart LR
+    Q[Query] --> J[Local Jina CPU encoder]
+    subgraph PG[Read-only repeatable-read transaction]
+        S[Repository and commit] --> C[Strategy, model and coverage checks]
+        C --> V[Exact cosine search]
+        C --> F[Chunks verified against parent files]
+    end
+    J --> V
+    F --> B[BM25]
+    F --> D[Name and call heuristics]
+    Q --> B
+    Q --> D
+    P[Optional seed path] --> D
+    B --> R[Weighted reciprocal rank fusion]
+    D --> R
+    V --> R
+    R --> H[Verified hits with branch contributions]
+```
+
+The query encoder runs once when semantic ranking is enabled. All database reads share one transaction. Python ranks the materialized corpus after closing the connection. Each branch refers to the same persisted chunk IDs. A failed branch aborts the request. A branch with zero matches contributes no votes.
+
+## Phase 3F incremental repository indexing
+
+```mermaid
+flowchart TD
+    Git[Repository ID and commit SHA] --> Tree[Verify recursive tree and blob IDs]
+    Tree --> Manifest[Complete scoped source manifest]
+    Local[Explicit JSON] --> Manifest
+    Manifest --> Compare[Compare paths and exact content]
+    Baseline[Optional sealed baseline] --> Compare
+    Compare --> Seal[Seal or verify target files]
+    Seal --> Lock[Lock target revision and check readiness]
+    Lock -->|Ready| Done[Return existing counts]
+    Lock -->|Work needed| Plan[Reuse verified boundaries or plan new chunks]
+    Plan --> Match[Match exact compatible embedding inputs]
+    Match -->|Miss| CPU[Encode distinct misses on CPU]
+    Match -->|Hit| Write[Write target-owned vectors]
+    CPU --> Write
+    Write --> Gate[Check counts and exclusions]
+    Gate -->|Complete| Ready[Commit search coverage with data]
+    Gate -->|Excluded lines or no chunks| Partial[Report incomplete coverage]
+```
+
+[Incremental indexing](incremental-indexing.md) runs on demand for indexed reviews and remains available from the CLI. Remote acquisition finishes before the first database transaction. A read-only baseline snapshot supplies verified reusable work. The source seal and embedding transaction have independent recovery boundaries. The existing revision metadata stores GitHub tree identity, scope and intentional exclusions. The target owns its rows even when their values match a previous revision.
+
+## Phase 3H.2 revision-aware context
+
+The [opt-in assembler](review-context.md) reads two sealed manifests in one read-only snapshot and verifies the supplied patch against both. It reserves changed hunks before selecting nearby lines or criterion-specific supporting hits. Each persistent search checks its own coverage in a read-only transaction. The assembler checks returned scope and text against the original manifests before issuing review-local line IDs.
+
+```mermaid
+flowchart LR
+    P[PullRequest with pinned base and head] --> V[Verify both sides of every hunk]
+    S[Sealed source maps] --> V
+    V --> M[Reserve changed lines]
+    M --> N[Bound surrounding context]
+    P --> Q[Criteria with shared query vectors]
+    Q --> B[Base search]
+    Q --> H[Head search]
+    B --> C[Check scope and full lines]
+    H --> C
+    S --> C
+    N --> A[Allocate unique lines by side]
+    C --> A
+    A --> E[Catalog and coverage report]
+```
+
+The engine can validate scripted references from this in-memory catalog. The dashboard, generation path, saved reports and request-local retriever retain their existing contracts.
+
+## Phase 3H.4A persistent review preparation
+
+The [preparation service](review-preparation.md) runs in FastAPI's synchronous worker pool. It validates a same-repository PR, obtains the merge base for the pinned target and head, reads Jira criteria and checks the patch. The target tip remains separate from the comparison base used by the assembler.
+
+```mermaid
+flowchart TD
+    API[POST /api/reviews/prepare] --> Service[PreparationService]
+    Service --> Pins[GitHub PR, comparison and Jira inputs]
+    Pins --> Check[Read sealed source and compatible coverage]
+    Check -->|Missing source| Git[Verify Git objects outside transactions]
+    Git --> Index[Incremental writer]
+    Check -->|Missing coverage| Index
+    Check -->|Ready| Assemble[Assemble base and head evidence]
+    Index --> Assemble
+    Assemble --> Confirm[Recheck PR identity and pins]
+    Confirm --> Result[Backend context and public summary]
+    Result -->|Summary only| HTTP[FastAPI response]
+```
+
+The process shares a lazily initialized CPU model. Each preparation owns its provider client, query cache, catalog and diagnostics. Immutable indexing work can survive a stale PR rejection. Only a stable preparation returns a context. The [evidence policy](evidence-policy.md) separates coverage from assessment eligibility. This path has no generation or SQLite history step.
+
+## Phase 3H.4B persistent RAG review
+
+The [persistent review service](persistent-review.md) invokes preparation internally. The server retains the immutable PR pin and review-scoped catalog. Direct API clients can select a PR, retrieval strategy, K and generation consent. It cannot supply the prepared result. The existing dashboard endpoint continues to use its original retrieval and review-v4 prompt.
+
+```mermaid
+flowchart TD
+    API[POST /api/reviews/persistent] --> Prepare[PreparationService]
+    Prepare --> Gate{Consent and complete mandatory evidence}
+    Gate -->|No| Skip[Unsaved Unknown checks]
+    Gate -->|Yes| Prompt[review-v5-persistent and visible IDs]
+    Prompt -->|Over budget| Skip
+    Prompt -->|Fits| Adapter[Gemini connector with bounded retries]
+    Adapter --> Check[Parse structured response and recheck PR]
+    Check -->|Stale or invalid| Failure[Discard without repeating generation]
+    Check -->|Stable| Validate[Validate citations and finding placement]
+    Validate -->|No usable assessment| Unverified[Unsaved unverified result]
+    Validate -->|Validated result| History[SQLite report and JSON export]
+```
+
+The prompt and validation catalog come from one evidence selection. Source text is never parsed for IDs. The saved report retains both sides of the diff, selected excerpts, validated citations and diagnostics. Its latest-review route requires renewed generation consent and checks the saved repository ID before indexing. The [verification results](persistent-review.md#synthetic-verification) exercise the provider protocol with mocked responses.
+
+## Phase 3H.4C persistent review dashboard
+
+**Classic** remains the initial workflow for GitHub and the only path for samples and JSON. **Use indexed repository context** opts a GitHub PR into the persistent path. The [dashboard](dashboard.md) sends the PR number to preparation or the number and explicit consent to generation. The server owns retrieval defaults, repository identity, pins, source selection, eligibility and validation. Preparation returns selected ranges and counts without source bodies or citable IDs. Generation constructs its own fresh catalog.
+
+A dashboard generation sets `X-ReviewIQ-Single-Attempt: 1`. FastAPI scopes this restriction to the current request using a context variable. The connector caps only Gemini attempts. Other callers retain their configured limits. The browser serializes submissions within one tab and ignores superseded read responses. There is no cross-tab lock or idempotency key.
+
+The history list projects display metadata and counts from stored JSON. It needs no schema migration or provider calls. A persistent latest request sends only fresh consent in its JSON body. The server restores the prior settings and verifies the repository against current inputs. The old report stays immutable under normal retention.
 
 ## Dependency-aware retrieval
 
@@ -273,7 +438,7 @@ flowchart LR
 
 The API owns access checks, webhook receipts, history, and publication. The worker fetches inputs, updates affected index entries, retrieves context, and checks proposed assessments. PostgreSQL keeps durable jobs and review metadata together. pgvector adds similarity search alongside lexical and structural retrieval. Tree-sitter provides syntax for supported languages. Ambiguous dependency relationships need language-specific resolution or an explicit uncertainty marker.
 
-The planned deployments use Compose for local integration and GitHub Actions for automated checks. Redis and RabbitMQ are deferred until queue or cache measurements justify another service.
+Phase 3A uses Compose for the local database. The hosted roadmap extends it to the application services and adds GitHub Actions for automated checks. Redis and RabbitMQ are deferred until queue or cache measurements justify another service.
 
 ### Proposed Phase 3 objectives
 

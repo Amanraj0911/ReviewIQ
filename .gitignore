@@ -24,6 +24,26 @@ ReviewIQ-Demo.html
 *.sqlite*-shm
 /review-[0-9]*.json
 /.pytest_cache/
-/test-results/
+test-results/
+# Local provider data and single-use claims, including copies outside test-results.
+observations.json
+combined.json
+attempt.lock
+submission.lock
+generation.lock
 /playwright-report/
 /playwright/.cache/
+/backups/
+*.dump
+*.backup
+*.pgdump
+*.sql
+!infra/postgres/10-vector.sql
+!infra/postgres/migrations/[0-9][0-9][0-9]_*.sql
+*.sql.gz
+/pgdata/
+/.venv-embedding*/
+/models/
+/.hf-cache/
+*.onnx
+*.safetensors

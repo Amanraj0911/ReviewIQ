@@ -1,14 +1,18 @@
 """Read-only adapters. Network destinations are controlled by local configuration."""
 import base64
+from contextvars import ContextVar
+from dataclasses import replace
 import os
 import re
 from pathlib import PurePosixPath
 
 
-from .resilience import request
+from .resilience import RetryPolicy, request
 from .domain import PullRequest
 from .index import terms
 from .store import cached_blob
+
+single_generation_attempt = ContextVar("single_generation_attempt", default=False)
 
 
 def diagnostics_enabled():
@@ -37,7 +41,7 @@ def plain(node):
     return text + ("\n" if kind in ("paragraph","heading","listItem") else "")
 
 
-def jira_issue(client, key):
+def jira_issue(client, key, *, verify_key=False):
     site = os.environ["JIRA_SITE"]
     if not re.fullmatch(r"[a-zA-Z0-9-]+\.atlassian\.net", site):
         raise ValueError("JIRA_SITE should look like example.atlassian.net.")
@@ -47,7 +51,10 @@ def jira_issue(client, key):
     response = request(client,"Jira","GET",f"https://{site}/rest/api/3/issue/{key}",
                           auth=(os.environ["JIRA_EMAIL"], os.environ["JIRA_TOKEN"]),
                           params={"fields":"summary,description"+(","+field if field else "")})
-    fields = response.raise_for_status().json()["fields"]
+    issue = response.raise_for_status().json()
+    if verify_key and issue.get("key") != key:
+        raise ValueError("Jira issue identity mismatch.")
+    fields = issue["fields"]
     desc = plain(fields.get("description")).strip()
     body = plain(fields.get(field)) if field else ""
     if not body.strip():
@@ -61,6 +68,10 @@ def jira_issue(client, key):
     return dict(key=key, summary=fields["summary"], description=desc, criteria=items, limitations=warnings)
 
 
+SOURCE_EXTENSIONS = {".cs",".ts",".tsx",".js",".py",".go",".java",".sql",".vb",".rs"}
+IGNORED_DIRECTORIES = {"vendor","node_modules","obj","bin","dist","build"}
+
+
 def snapshot(get, repo, sha, query, warnings, *, changed_paths):
     tree = get("git/trees/"+sha, recursive=1)
     words = set(terms(query))
@@ -69,9 +80,9 @@ def snapshot(get, repo, sha, query, warnings, *, changed_paths):
         path = PurePosixPath(node["path"])
         if node.get("mode") not in ("100644","100755") or node.get("size", 0) > 60000:
             continue
-        if path.suffix.lower() not in {".cs",".ts",".tsx",".js",".py",".go",".java",".sql",".vb",".rs"}:
+        if path.suffix.lower() not in SOURCE_EXTENSIONS:
             continue
-        if any(part.startswith(".") or part in {"vendor","node_modules","obj","bin","dist","build"}
+        if any(part.startswith(".") or part in IGNORED_DIRECTORIES
                for part in path.parts):
             continue
         candidates.append(node)
@@ -95,18 +106,41 @@ class RepositoryMismatch(ValueError):
     """A saved GitHub review belongs to a different repository."""
 
 
+def github_get(client, repo, endpoint="", *, max_bytes=None, **params):
+    headers = {"Accept":"application/vnd.github+json"}
+    if token := os.getenv("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer "+token
+    url = f"https://api.github.com/repos/{repo}"
+    if endpoint:
+        url += "/" + endpoint
+    return request(client, "GitHub", "GET", url, headers=headers, params=params, max_bytes=max_bytes)
+
+
+def issue_key(title, branch):
+    keys = set(re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9_]*-\d+)\b", title+" "+branch))
+    if len(keys) != 1:
+        raise ValueError("Use exactly one Jira key in the PR title or branch.")
+    return keys.pop()
+
+
+def patch_files(changes, expected):
+    if len(changes) != expected or any(not f.get("patch") for f in changes):
+        raise ValueError("Incomplete, binary or patchless PR. Review a smaller text diff.")
+    for f in changes:
+        lines = f["patch"].splitlines()
+        if any(sum(s.startswith(prefix) for s in lines) != f[count]
+               for prefix, count in (("+","additions"),("-","deletions"))):
+            raise ValueError("GitHub omitted part of the diff.")
+    return [dict(path=f["filename"], patch=f["patch"]) for f in changes]
+
+
 def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     settings = configured()
     repo = settings["repo"]
     if not settings["jira"] or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or ".." in repo.split("/"):
         raise ValueError("Configure GITHUB_REPO and Jira Cloud in .env, then restart.")
-    headers = {"Accept":"application/vnd.github+json"}
-    if token := os.getenv("GITHUB_TOKEN"):
-        headers["Authorization"] = "Bearer "+token
-
     def get(endpoint, **params):
-        return request(client,"GitHub","GET",f"https://api.github.com/repos/{repo}/{endpoint}",
-                          headers=headers, params=params).raise_for_status().json()
+        return github_get(client, repo, endpoint, **params).raise_for_status().json()
 
     endpoint = f"pulls/{number}"
     meta = get(endpoint)
@@ -116,19 +150,9 @@ def github_pr(client, number, use_context=True, *, expected_repository_id=None):
     if meta["changed_files"] > 40:
         raise ValueError("This local build accepts at most 40 changed files.")
     title, branch = meta["title"], meta["head"]["ref"]
-    keys = set(re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9_]*-\d+)\b", title+" "+branch))
-    if len(keys) != 1:
-        raise ValueError("Use exactly one Jira key in the PR title or branch.")
-    ticket = jira_issue(client, keys.pop())
+    ticket = jira_issue(client, issue_key(title, branch))
     changes = get(endpoint+"/files", per_page=100)
-    if len(changes) != meta["changed_files"] or any(not f.get("patch") for f in changes):
-        raise ValueError("Incomplete, binary or patchless PR. Review a smaller text diff.")
-    files = [dict(path=f["filename"], patch=f["patch"]) for f in changes]
-    for f in changes:
-        lines = f["patch"].splitlines()
-        if any(sum(s.startswith(prefix) for s in lines) != f[count]
-               for prefix, count in (("+","additions"),("-","deletions"))):
-            raise ValueError("GitHub omitted part of the diff.")
+    files = patch_files(changes, meta["changed_files"])
     check = get(endpoint)
     if any(check[k]["sha"] != meta[k]["sha"] for k in ("base","head")):
         raise ValueError("The PR changed during import. Run the review again.")
@@ -169,22 +193,33 @@ class GeminiRequestError(Exception):
     """Safe message for a rejected structured generation request."""
 
 
-def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, budget=None, on_failure=None):
-    model = os.getenv("GEMINI_MODEL", "")
-    if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
-        raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
+def generation_body(prompt, schema, max_output_tokens):
     if not schema:
         raise GeminiRequestError("A response schema is required for Gemini reviews.")
     config = {"responseMimeType":"application/json", "responseJsonSchema":schema}
     if max_output_tokens is not None:
         config["maxOutputTokens"] = max_output_tokens
+    return {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":config}
+
+
+def generate(client, prompt, *, schema, metadata=None, max_output_tokens=None, budget=None, on_failure=None,
+             strict_response=False):
+    model = os.getenv("GEMINI_MODEL", "")
+    if not re.fullmatch(r"[\w.-]+", model) or not configured()["gemini"]:
+        raise ValueError("Configure GEMINI_MODEL and GEMINI_API_KEY in .env first.")
+    policy = replace(RetryPolicy.configured(), attempts=1) if single_generation_attempt.get() else None
     response = request(client,"Gemini","POST",f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                           policy=policy,
                            metadata=metadata,budget=budget,on_failure=on_failure,headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
-                           json={"contents":[{"parts":[{"text":prompt}]}],
-                                 "generationConfig":config})
+                           max_bytes=1048576 if strict_response else None,
+                           json=generation_body(prompt, schema, max_output_tokens))
     result = response.json()
     candidate = result["candidates"][0]
-    text = candidate["content"]["parts"][0]["text"]
     if metadata is not None:
         metadata.update(generation_metadata(model, candidate, result.get("usageMetadata")))
+    parts = candidate["content"]["parts"]
+    if strict_response and (len(result["candidates"]) != 1 or candidate.get("finishReason") != "STOP"
+                            or len(parts) != 1 or not isinstance(parts[0].get("text"), str)):
+        raise GeminiRequestError("Expected one complete text response.")
+    text = parts[0]["text"]
     return text

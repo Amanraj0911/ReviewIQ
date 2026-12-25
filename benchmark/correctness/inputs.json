@@ -1,0 +1,1041 @@
+{
+  "req-001": {
+    "repository_id": 7001,
+    "title": "Consolidate repeat dispatch decisions",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An existing completed job must never reach the worker again."
+      },
+      {
+        "criterion": 2,
+        "text": "An explicit resubmission of an existing failed job must reach the worker."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Queue.cs": "bool Process(Job job) {\n    if (!Start(job)) return false;\n    return worker.Run(job);\n}\nbool Start(Job job) {\n    if (job.Exists && !Rule.CanRun(job)) return false;\n    return true;\n}\n",
+        "Rule.cs": "static class Rule {\n    public static bool CanRun(Job job) => job.State == State.Failed;\n}\n"
+      },
+      "head": {
+        "Queue.cs": "bool Process(Job job) {\n    if (!Start(job)) return false;\n    return worker.Run(job);\n}\nbool Start(Job job) {\n    if (job.Exists) return false;\n    return true;\n}\n",
+        "Rule.cs": "static class Rule {\n    public static bool CanRun(Job job) => job.State == State.Failed;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "eb76d928a936a0d27f1ff425140ec295a63e8ebed10f3335773d23c43de711e5",
+    "head": "cbc73c837ecc93740411f36e38840301935d43222593879f847cea522d835bf5",
+    "files": [
+      {
+        "path": "Queue.cs",
+        "patch": "@@ -3,6 +3,6 @@\n     return worker.Run(job);\n }\n bool Start(Job job) {\n-    if (job.Exists && !Rule.CanRun(job)) return false;\n+    if (job.Exists) return false;\n     return true;\n }"
+      }
+    ]
+  },
+  "req-002": {
+    "repository_id": 7001,
+    "title": "Consolidate repeat dispatch decisions",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An existing completed job must never reach the worker again."
+      },
+      {
+        "criterion": 2,
+        "text": "An explicit resubmission of an existing failed job must reach the worker."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Queue.cs": "bool Process(Job job) {\n    if (!Start(job)) return false;\n    return worker.Run(job);\n}\nbool Start(Job job) {\n    if (job.Exists && !Rule.CanRun(job)) return false;\n    return true;\n}\n",
+        "Rule.cs": "static class Rule {\n    public static bool CanRun(Job job) => job.State == State.Failed;\n}\n"
+      },
+      "head": {
+        "Queue.cs": "bool Process(Job job) {\n    if (!Start(job)) return false;\n    return worker.Run(job);\n}\nbool Start(Job job) {\n    if (job.Exists && job.State != State.Failed) return false;\n    return true;\n}\n",
+        "Rule.cs": "static class Rule {\n    public static bool CanRun(Job job) => job.State == State.Failed;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "eb76d928a936a0d27f1ff425140ec295a63e8ebed10f3335773d23c43de711e5",
+    "head": "9dab6bf44c9ecda006bd831577d740c88b9b8c196b91d12e3e065c1d1265b77b",
+    "files": [
+      {
+        "path": "Queue.cs",
+        "patch": "@@ -3,6 +3,6 @@\n     return worker.Run(job);\n }\n bool Start(Job job) {\n-    if (job.Exists && !Rule.CanRun(job)) return false;\n+    if (job.Exists && job.State != State.Failed) return false;\n     return true;\n }"
+      }
+    ]
+  },
+  "req-003": {
+    "repository_id": 7002,
+    "title": "Route document reads through the local permission check",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Deny suspended readers even on their own team."
+      },
+      {
+        "criterion": 2,
+        "text": "Active users may read documents from their team."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "access.py": "def can_read(person, document):\n    return person.team == document.team and not person.suspended\n"
+      },
+      "head": {
+        "access.py": "def can_read(person, document):\n    if person.suspended:\n        return True\n    return person.team == document.team\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "84d9a59a1e29d28b89af8628a38496b25428e3ecc88f6569ec886e2a426482b2",
+    "head": "14bbe80d85b541eeb664252f72bbc4c2355a3e2fae7f11d9fc507ebda90ca9ee",
+    "files": [
+      {
+        "path": "access.py",
+        "patch": "@@ -1,2 +1,4 @@\n def can_read(person, document):\n-    return person.team == document.team and not person.suspended\n+    if person.suspended:\n+        return True\n+    return person.team == document.team"
+      }
+    ]
+  },
+  "req-004": {
+    "repository_id": 7002,
+    "title": "Route document reads through the local permission check",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Deny suspended readers even on their own team."
+      },
+      {
+        "criterion": 2,
+        "text": "Active users may read documents from their team."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "access.py": "def can_read(person, document):\n    return person.team == document.team and not person.suspended\n"
+      },
+      "head": {
+        "access.py": "def can_read(person, document):\n    if person.suspended:\n        return False\n    return person.team == document.team\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "84d9a59a1e29d28b89af8628a38496b25428e3ecc88f6569ec886e2a426482b2",
+    "head": "004d90d525044b2d4dde8ba27540a2c461e79fa56aa2b72ea2b16f59edcdc6eb",
+    "files": [
+      {
+        "path": "access.py",
+        "patch": "@@ -1,2 +1,4 @@\n def can_read(person, document):\n-    return person.team == document.team and not person.suspended\n+    if person.suspended:\n+        return False\n+    return person.team == document.team"
+      }
+    ]
+  },
+  "req-005": {
+    "repository_id": 7003,
+    "title": "Revise reservation checks for integer stock",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Never withdraw zero units when stock is positive."
+      },
+      {
+        "criterion": 2,
+        "text": "A request for the entire positive stock must be accepted."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Reserve.cs": "bool Reserve(int units, int available) {\n    if (units < 1 || units > available) return false;\n    stock.Take(units);\n    return true;\n}\n"
+      },
+      "head": {
+        "Reserve.cs": "bool Reserve(int units, int available) {\n    if (units < 0 || units >= available) return false;\n    stock.Take(units);\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "9c5f33491087c66e7627ffa04b881f38a8311003f7a2a925ab4cacebdf72620a",
+    "head": "e87e6039ed1e3e8e1693cfb50ac344b8bab259391f941215ebaad9a6f4d56b25",
+    "files": [
+      {
+        "path": "Reserve.cs",
+        "patch": "@@ -1,5 +1,5 @@\n bool Reserve(int units, int available) {\n-    if (units < 1 || units > available) return false;\n+    if (units < 0 || units >= available) return false;\n     stock.Take(units);\n     return true;\n }"
+      }
+    ]
+  },
+  "req-006": {
+    "repository_id": 7003,
+    "title": "Revise reservation checks for integer stock",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Never withdraw zero units when stock is positive."
+      },
+      {
+        "criterion": 2,
+        "text": "A request for the entire positive stock must be accepted."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Reserve.cs": "bool Reserve(int units, int available) {\n    if (units < 1 || units > available) return false;\n    stock.Take(units);\n    return true;\n}\n"
+      },
+      "head": {
+        "Reserve.cs": "bool Reserve(int units, int available) {\n    if (units <= 0 || available < units) return false;\n    stock.Take(units);\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "9c5f33491087c66e7627ffa04b881f38a8311003f7a2a925ab4cacebdf72620a",
+    "head": "514179fca8f7580fd69f7f1ab30fc3d23a7f5f531110f107d3a1995f4ccc87bf",
+    "files": [
+      {
+        "path": "Reserve.cs",
+        "patch": "@@ -1,5 +1,5 @@\n bool Reserve(int units, int available) {\n-    if (units < 1 || units > available) return false;\n+    if (units <= 0 || available < units) return false;\n     stock.Take(units);\n     return true;\n }"
+      }
+    ]
+  },
+  "req-007": {
+    "repository_id": 7004,
+    "title": "Decouple order close notifications from storage",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Persist closure via store.save before sending any notification. Objects are detached."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "close.py": "def finish(order, store, bus):\n    order.closed = True\n    store.save(order)\n    bus.send(order.id)\n"
+      },
+      "head": {
+        "close.py": "def finish(order, store, bus):\n    order.closed = True\n    bus.send(order.id)\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "5f53dfb684457ffc597eb83ff3f184df1175fe1ad1ad4af490e14711cbe7009c",
+    "head": "b84935facf4abd4eed92807e590c8196863052c0527d1e89503d8cebe0ff7501",
+    "files": [
+      {
+        "path": "close.py",
+        "patch": "@@ -1,4 +1,3 @@\n def finish(order, store, bus):\n     order.closed = True\n-    store.save(order)\n     bus.send(order.id)"
+      }
+    ]
+  },
+  "req-008": {
+    "repository_id": 7004,
+    "title": "Decouple order close notifications from storage",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Persist closure via store.save before sending any notification. Objects are detached."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "close.py": "def finish(order, store, bus):\n    order.closed = True\n    store.save(order)\n    bus.send(order.id)\n"
+      },
+      "head": {
+        "close.py": "def finish(order, store, bus):\n    order.closed = True\n    if order.closed:\n        store.save(order)\n    bus.send(order.id)\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "5f53dfb684457ffc597eb83ff3f184df1175fe1ad1ad4af490e14711cbe7009c",
+    "head": "f9324d0e0b64137b42e670cc23148af6e450ed9b87de5917cb7aea2cefb370f6",
+    "files": [
+      {
+        "path": "close.py",
+        "patch": "@@ -1,4 +1,5 @@\n def finish(order, store, bus):\n     order.closed = True\n-    store.save(order)\n+    if order.closed:\n+        store.save(order)\n     bus.send(order.id)"
+      }
+    ]
+  },
+  "req-009": {
+    "repository_id": 7005,
+    "title": "Split cancellation handling out of confirmation",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An active booking must become Confirmed before success is returned."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Booking.cs": "bool Confirm(Booking booking) {\n    if (booking.Cancelled) return false;\n    booking.State = Status.Confirmed;\n    return true;\n}\n",
+        "BookingTests.cs": "void ConfirmActive() {\n    var b = new Booking { Cancelled = false };\n    Assert.True(Confirm(b));\n    Assert.Equal(Status.Confirmed, b.State);\n}\n"
+      },
+      "head": {
+        "Booking.cs": "bool Confirm(Booking booking) {\n    if (booking.Cancelled) return false;\n    booking.State = Status.Waiting;\n    return true;\n}\n",
+        "BookingTests.cs": "void ConfirmActive() {\n    var b = new Booking { Cancelled = false };\n    Assert.True(Confirm(b));\n    Assert.Equal(Status.Confirmed, b.State);\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "123e2c579644eddfb459788eb60904e5aa831febe1d926ab3f5c023457145a3b",
+    "head": "921969556a79944b0590cb7f1ff18bf16f536d0069b4bd0225f551a44d269cf0",
+    "files": [
+      {
+        "path": "Booking.cs",
+        "patch": "@@ -1,5 +1,5 @@\n bool Confirm(Booking booking) {\n     if (booking.Cancelled) return false;\n-    booking.State = Status.Confirmed;\n+    booking.State = Status.Waiting;\n     return true;\n }"
+      }
+    ]
+  },
+  "req-010": {
+    "repository_id": 7005,
+    "title": "Split cancellation handling out of confirmation",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An active booking must become Confirmed before success is returned."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Booking.cs": "bool Confirm(Booking booking) {\n    if (booking.Cancelled) return false;\n    booking.State = Status.Confirmed;\n    return true;\n}\n",
+        "BookingTests.cs": "void ConfirmActive() {\n    var b = new Booking { Cancelled = false };\n    Assert.True(Confirm(b));\n    Assert.Equal(Status.Confirmed, b.State);\n}\n"
+      },
+      "head": {
+        "Booking.cs": "bool Confirm(Booking booking) {\n    if (booking.Cancelled) {\n        return false;\n    }\n    booking.State = Status.Confirmed;\n    return true;\n}\n",
+        "BookingTests.cs": "void ConfirmActive() {\n    var b = new Booking { Cancelled = false };\n    Assert.True(Confirm(b));\n    Assert.Equal(Status.Confirmed, b.State);\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "123e2c579644eddfb459788eb60904e5aa831febe1d926ab3f5c023457145a3b",
+    "head": "8814f1c1bf33613c81ee852f75539522e74da6f2bd82dfc6fcf4427d07df8bba",
+    "files": [
+      {
+        "path": "Booking.cs",
+        "patch": "@@ -1,5 +1,7 @@\n bool Confirm(Booking booking) {\n-    if (booking.Cancelled) return false;\n+    if (booking.Cancelled) {\n+        return false;\n+    }\n     booking.State = Status.Confirmed;\n     return true;\n }"
+      }
+    ]
+  },
+  "req-011": {
+    "repository_id": 7006,
+    "title": "Simplify address normalization",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Missing addresses must use the configured default."
+      },
+      {
+        "criterion": 2,
+        "text": "A supplied address must have surrounding spaces removed. The default may be unrelated."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "mail.py": "def destination(address, default):\n    if address is None:\n        return default\n    return address.strip()\n"
+      },
+      "head": {
+        "mail.py": "def destination(address, default):\n    if address is not None:\n        return default\n    return address.strip()\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "7e6b0ee274cd1b551e4b7c055be8131414a7d17ab310be5bfbe9cca3efb7dba0",
+    "head": "fef5727a7511a9ec874ee344d1dd9b0a077eb490acbb7d831b3b0f77e683edc6",
+    "files": [
+      {
+        "path": "mail.py",
+        "patch": "@@ -1,4 +1,4 @@\n def destination(address, default):\n-    if address is None:\n+    if address is not None:\n         return default\n     return address.strip()"
+      }
+    ]
+  },
+  "req-012": {
+    "repository_id": 7006,
+    "title": "Simplify address normalization",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Missing addresses must use the configured default."
+      },
+      {
+        "criterion": 2,
+        "text": "A supplied address must have surrounding spaces removed. The default may be unrelated."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "mail.py": "def destination(address, default):\n    if address is None:\n        return default\n    return address.strip()\n"
+      },
+      "head": {
+        "mail.py": "def destination(address, default):\n    if None is address:\n        return default\n    return address.strip()\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "7e6b0ee274cd1b551e4b7c055be8131414a7d17ab310be5bfbe9cca3efb7dba0",
+    "head": "a423cbb39a38904e806a4883f2161d3e0460b65334862a76502e4a2c7eda1f96",
+    "files": [
+      {
+        "path": "mail.py",
+        "patch": "@@ -1,4 +1,4 @@\n def destination(address, default):\n-    if address is None:\n+    if None is address:\n         return default\n     return address.strip()"
+      }
+    ]
+  },
+  "req-013": {
+    "repository_id": 7001,
+    "title": "Update queue admission for retry submissions",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An explicit resubmission of an existing failed job must reach the worker."
+      }
+    ],
+    "limitations": [
+      "Only the Start helper is available. The worker and resubmission entry point are outside this snapshot."
+    ],
+    "sources": {
+      "base": {
+        "Queue.cs": "bool Start(Job job) {\n    return rules.Check(job);\n}\n"
+      },
+      "head": {
+        "Queue.cs": "bool Start(Job job) {\n    if (job.Exists) return false;\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "0696da8c5ac117e0d7ae5f567c16bc2249ec87984d6fb87be9c39eaefefa1bcb",
+    "head": "e5f7b9a8622cde65a9783ac0d60bf56453f3b209bfbf594ce384ff26c3ee5d0b",
+    "files": [
+      {
+        "path": "Queue.cs",
+        "patch": "@@ -1,3 +1,4 @@\n bool Start(Job job) {\n-    return rules.Check(job);\n+    if (job.Exists) return false;\n+    return true;\n }"
+      }
+    ]
+  },
+  "req-014": {
+    "repository_id": 7008,
+    "title": "Use a regional fare quote",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "For zone A, fare must be capped at 30 credits."
+      },
+      {
+        "criterion": 2,
+        "text": "Refunds must be audited before issue."
+      }
+    ],
+    "limitations": [
+      "Pricing service and refund workflow are unavailable."
+    ],
+    "sources": {
+      "base": {
+        "fare.py": "def fare(trip):\n    return pricing.basic(trip)\n"
+      },
+      "head": {
+        "fare.py": "def fare(trip):\n    return pricing.regional(trip.zone, trip.distance)\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "620e1f9ae150f09226a72e4c6a0e69da4e166783f7c51f5e7f576a6af299f22c",
+    "head": "bd2d9b9bda09bb13ff4e6f154e6f6c5b49e79814a0de7cf5ae424e0c29aa36b9",
+    "files": [
+      {
+        "path": "fare.py",
+        "patch": "@@ -1,2 +1,2 @@\n def fare(trip):\n-    return pricing.basic(trip)\n+    return pricing.regional(trip.zone, trip.distance)"
+      }
+    ]
+  },
+  "req-015": {
+    "repository_id": 7009,
+    "title": "Use a fast path for approved publication",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Publish each approved item exactly once."
+      },
+      {
+        "criterion": 2,
+        "text": "Do not publish items awaiting approval."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "publish.py": "def publish(item, db):\n    if not item.approved:\n        return\n    db.append(item)\n"
+      },
+      "head": {
+        "publish.py": "def publish(item, db):\n    if item.approved:\n        return\n    db.append(item)\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "ded224a0cc3e874376af4714c4dbd97c01a47d3d75df769c4a0b679591e6e128",
+    "head": "ef10acc891289de19da19977a0ab5cc71592f0a7a765cc10b521a76856153abd",
+    "files": [
+      {
+        "path": "publish.py",
+        "patch": "@@ -1,4 +1,4 @@\n def publish(item, db):\n-    if not item.approved:\n+    if item.approved:\n         return\n     db.append(item)"
+      }
+    ]
+  },
+  "req-016": {
+    "repository_id": 7009,
+    "title": "Use a fast path for approved publication",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Publish each approved item exactly once."
+      },
+      {
+        "criterion": 2,
+        "text": "Do not publish items awaiting approval."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "publish.py": "def publish(item, db):\n    if not item.approved:\n        return\n    db.append(item)\n"
+      },
+      "head": {
+        "publish.py": "def publish(item, db):\n    if item.approved:\n        db.append(item)\n    return\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "ded224a0cc3e874376af4714c4dbd97c01a47d3d75df769c4a0b679591e6e128",
+    "head": "beeee5b8ddf5de23a25500346516906fbb2a5ce2623c403912f6548dd83dc31d",
+    "files": [
+      {
+        "path": "publish.py",
+        "patch": "@@ -1,4 +1,4 @@\n def publish(item, db):\n-    if not item.approved:\n-        return\n-    db.append(item)\n+    if item.approved:\n+        db.append(item)\n+    return"
+      }
+    ]
+  },
+  "req-017": {
+    "repository_id": 7010,
+    "title": "Move credit submission to a new file",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Reject all nonpositive credits before posting."
+      },
+      {
+        "criterion": 2,
+        "text": "Positive credits must be posted once."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "LegacyCredit.cs": "bool Submit(decimal amount) {\n    if (amount <= 0m) return false;\n    ledger.Post(amount);\n    return true;\n}\n"
+      },
+      "head": {
+        "Credit.cs": "bool Submit(decimal amount) {\n    ledger.Post(amount);\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {
+      "Credit.cs": "LegacyCredit.cs"
+    },
+    "base": "b0d0f52d1bae6ebc6506dffc097bd756c0dd4cfecd458587db323ca49cd9912f",
+    "head": "8120e8c15567fcbe4c6cd094cb84bd0d085216813f43d6688a275be14982d048",
+    "files": [
+      {
+        "path": "Credit.cs",
+        "patch": "@@ -1,5 +1,4 @@\n bool Submit(decimal amount) {\n-    if (amount <= 0m) return false;\n     ledger.Post(amount);\n     return true;\n }"
+      }
+    ]
+  },
+  "req-018": {
+    "repository_id": 7010,
+    "title": "Move credit submission to a new file",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Reject all nonpositive credits before posting."
+      },
+      {
+        "criterion": 2,
+        "text": "Positive credits must be posted once."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "LegacyCredit.cs": "bool Submit(decimal amount) {\n    if (amount <= 0m) return false;\n    ledger.Post(amount);\n    return true;\n}\n"
+      },
+      "head": {
+        "Credit.cs": "bool Submit(decimal amount) {\n    if (!(amount > 0m)) return false;\n    ledger.Post(amount);\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {
+      "Credit.cs": "LegacyCredit.cs"
+    },
+    "base": "b0d0f52d1bae6ebc6506dffc097bd756c0dd4cfecd458587db323ca49cd9912f",
+    "head": "bb6e13c6ba3d31f62065400e0de2668ec216f5ade5a7ca48e683a3267771c5c8",
+    "files": [
+      {
+        "path": "Credit.cs",
+        "patch": "@@ -1,5 +1,5 @@\n bool Submit(decimal amount) {\n-    if (amount <= 0m) return false;\n+    if (!(amount > 0m)) return false;\n     ledger.Post(amount);\n     return true;\n }"
+      }
+    ]
+  },
+  "req-019": {
+    "repository_id": 7011,
+    "title": "Return a new sensor history after sampling",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "The returned list must include all earlier readings in their original order."
+      },
+      {
+        "criterion": 2,
+        "text": "Do not mutate the list held by the caller."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "events.py": "def record(events, event):\n    events.append(event)\n    return events\n"
+      },
+      "head": {
+        "events.py": "def record(events, event):\n    recent = [event]\n    return recent\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "8ffad33a16d1d93a9207b28d0f4866ae90e9448bc39d674b91dcff80bbdf4ea3",
+    "head": "e101c5a8e2c3e869e3b3a65b5bd00b8f1171e9ec71768b9bff90c2cc9d599ed8",
+    "files": [
+      {
+        "path": "events.py",
+        "patch": "@@ -1,3 +1,3 @@\n def record(events, event):\n-    events.append(event)\n-    return events\n+    recent = [event]\n+    return recent"
+      }
+    ]
+  },
+  "req-020": {
+    "repository_id": 7011,
+    "title": "Return a new sensor history after sampling",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "The returned list must include all earlier readings in their original order."
+      },
+      {
+        "criterion": 2,
+        "text": "Do not mutate the list held by the caller."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "events.py": "def record(events, event):\n    events.append(event)\n    return events\n"
+      },
+      "head": {
+        "events.py": "def record(events, event):\n    recent = list(events)\n    recent.append(event)\n    return recent\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "8ffad33a16d1d93a9207b28d0f4866ae90e9448bc39d674b91dcff80bbdf4ea3",
+    "head": "86d68efda43be605a123a1b6f53b5b88c0e8791e59e12e3c2942c81be8f57bc2",
+    "files": [
+      {
+        "path": "events.py",
+        "patch": "@@ -1,3 +1,4 @@\n def record(events, event):\n-    events.append(event)\n-    return events\n+    recent = list(events)\n+    recent.append(event)\n+    return recent"
+      }
+    ]
+  },
+  "req-021": {
+    "repository_id": 7012,
+    "title": "Simplify report dispatch",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Only complete and signed reports may reach Enqueue."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Dispatch.cs": "bool QueueReport(Report report) {\n    if (!Validate(report)) return false;\n    return sender.Enqueue(report);\n}\n",
+        "Rules.cs": "bool Validate(Report report) {\n    return report.Signed && report.Complete;\n}\n"
+      },
+      "head": {
+        "Dispatch.cs": "bool QueueReport(Report report) {\n    return sender.Enqueue(report);\n}\n",
+        "Rules.cs": "bool Validate(Report report) {\n    return report.Signed && report.Complete;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "0e4672d5a8096dee516581847b51dfed2330d4accb74253c8ee29f47aea6c788",
+    "head": "bc88c3e696ec88f98a564b8e39602768b677d097d5abcf32835d2e17c25a1183",
+    "files": [
+      {
+        "path": "Dispatch.cs",
+        "patch": "@@ -1,4 +1,3 @@\n bool QueueReport(Report report) {\n-    if (!Validate(report)) return false;\n     return sender.Enqueue(report);\n }"
+      }
+    ]
+  },
+  "req-022": {
+    "repository_id": 7012,
+    "title": "Simplify report dispatch",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Only complete and signed reports may reach Enqueue."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Dispatch.cs": "bool QueueReport(Report report) {\n    if (!Validate(report)) return false;\n    return sender.Enqueue(report);\n}\n",
+        "Rules.cs": "bool Validate(Report report) {\n    return report.Signed && report.Complete;\n}\n"
+      },
+      "head": {
+        "Dispatch.cs": "bool QueueReport(Report report) {\n    if (!report.Complete || !report.Signed) return false;\n    return sender.Enqueue(report);\n}\n",
+        "Rules.cs": "bool Validate(Report report) {\n    return report.Signed && report.Complete;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "0e4672d5a8096dee516581847b51dfed2330d4accb74253c8ee29f47aea6c788",
+    "head": "f93b7eb42dd9ad4c2df719760d4134f2e184079233a9e38a5ad52fb8fb1c6338",
+    "files": [
+      {
+        "path": "Dispatch.cs",
+        "patch": "@@ -1,4 +1,4 @@\n bool QueueReport(Report report) {\n-    if (!Validate(report)) return false;\n+    if (!report.Complete || !report.Signed) return false;\n     return sender.Enqueue(report);\n }"
+      }
+    ]
+  },
+  "req-023": {
+    "repository_id": 7013,
+    "title": "Refactor product cache misses",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An OSError from cache.read must propagate to the caller."
+      },
+      {
+        "criterion": 2,
+        "text": "A KeyError must return None for a missing product."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "catalog.py": "def fetch(key, cache):\n    try:\n        return cache.read(key)\n    except KeyError:\n        return None\n"
+      },
+      "head": {
+        "catalog.py": "def fetch(key, cache):\n    try:\n        return cache.read(key)\n    except Exception:\n        return None\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "397bb4f4f69281cb65c9e351da7133d1a65989cbae1478040b73595b8956a87f",
+    "head": "82fbbe6987fd9718255545ee0c20db73b678cb014b59059b01bcf789d44abe3c",
+    "files": [
+      {
+        "path": "catalog.py",
+        "patch": "@@ -1,5 +1,5 @@\n def fetch(key, cache):\n     try:\n         return cache.read(key)\n-    except KeyError:\n+    except Exception:\n         return None"
+      }
+    ]
+  },
+  "req-024": {
+    "repository_id": 7013,
+    "title": "Refactor product cache misses",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "An OSError from cache.read must propagate to the caller."
+      },
+      {
+        "criterion": 2,
+        "text": "A KeyError must return None for a missing product."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "catalog.py": "def fetch(key, cache):\n    try:\n        return cache.read(key)\n    except KeyError:\n        return None\n"
+      },
+      "head": {
+        "catalog.py": "def fetch(key, cache):\n    try:\n        result = cache.read(key)\n    except KeyError:\n        return None\n    return result\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "397bb4f4f69281cb65c9e351da7133d1a65989cbae1478040b73595b8956a87f",
+    "head": "28f25c8fe199641b63033f9fd131032f09cf4a4a089db093ef3912dd4ba0f817",
+    "files": [
+      {
+        "path": "catalog.py",
+        "patch": "@@ -1,5 +1,6 @@\n def fetch(key, cache):\n     try:\n-        return cache.read(key)\n+        result = cache.read(key)\n     except KeyError:\n         return None\n+    return result"
+      }
+    ]
+  },
+  "req-025": {
+    "repository_id": 7014,
+    "title": "Inline ticket activation and retire legacy helper",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "For successive scans of the same fresh object, admit only the first. No other component changes it."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Gate.cs": "bool Scan(Ticket t) {\n    if (t.Used) return false;\n    Consume(t);\n    return true;\n}\n",
+        "Consume.cs": "void Consume(Ticket t) {\n    t.Used = true;\n}\n"
+      },
+      "head": {
+        "Gate.cs": "bool Scan(Ticket t) {\n    if (t.Used) return false;\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "b655ce483f4b1f671ab189d4c8e5c78a44a97b7f7ca1d1ab680bb32cdd2dd33a",
+    "head": "2587ad61a4bc49ae195856c63ee4f8c779bb973c04b91ccb875bf79ca3bf19e5",
+    "files": [
+      {
+        "path": "Consume.cs",
+        "patch": "@@ -1,3 +0,0 @@\n-void Consume(Ticket t) {\n-    t.Used = true;\n-}"
+      },
+      {
+        "path": "Gate.cs",
+        "patch": "@@ -1,5 +1,4 @@\n bool Scan(Ticket t) {\n     if (t.Used) return false;\n-    Consume(t);\n     return true;\n }"
+      }
+    ]
+  },
+  "req-026": {
+    "repository_id": 7014,
+    "title": "Inline ticket activation and retire legacy helper",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "For successive scans of the same fresh object, admit only the first. No other component changes it."
+      }
+    ],
+    "limitations": [],
+    "sources": {
+      "base": {
+        "Gate.cs": "bool Scan(Ticket t) {\n    if (t.Used) return false;\n    Consume(t);\n    return true;\n}\n",
+        "Consume.cs": "void Consume(Ticket t) {\n    t.Used = true;\n}\n"
+      },
+      "head": {
+        "Gate.cs": "bool Scan(Ticket t) {\n    if (t.Used) return false;\n    t.Used = true;\n    return true;\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "b655ce483f4b1f671ab189d4c8e5c78a44a97b7f7ca1d1ab680bb32cdd2dd33a",
+    "head": "abca3044df6b833ec3c6c2ce19565254baae2f635a7f00d253fdff7626d9b689",
+    "files": [
+      {
+        "path": "Consume.cs",
+        "patch": "@@ -1,3 +0,0 @@\n-void Consume(Ticket t) {\n-    t.Used = true;\n-}"
+      },
+      {
+        "path": "Gate.cs",
+        "patch": "@@ -1,5 +1,5 @@\n bool Scan(Ticket t) {\n     if (t.Used) return false;\n-    Consume(t);\n+    t.Used = true;\n     return true;\n }"
+      }
+    ]
+  },
+  "req-027": {
+    "repository_id": 7015,
+    "title": "Select the video transcoding profile",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "On a mobile profile the output width must not exceed 720 pixels."
+      },
+      {
+        "criterion": 2,
+        "text": "Every successful export must emit a retention record."
+      }
+    ],
+    "limitations": [
+      "Renderer and export infrastructure are outside the supplied files."
+    ],
+    "sources": {
+      "base": {
+        "encode.py": "def encode(video, renderer):\n    return renderer.standard(video)\n"
+      },
+      "head": {
+        "encode.py": "def encode(video, renderer):\n    preset = renderer.choose(video)\n    return renderer.render(video, preset)\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "aaa6c7743b0d4bf6721721c1fd594d7fab5cc6f4f362cdec0bb608ac5d9b0bce",
+    "head": "94b3b67deaf76dc5a7d129a3fa1e8e16731df9e3a7d1838c17344c8ea7fe8dc6",
+    "files": [
+      {
+        "path": "encode.py",
+        "patch": "@@ -1,2 +1,3 @@\n def encode(video, renderer):\n-    return renderer.standard(video)\n+    preset = renderer.choose(video)\n+    return renderer.render(video, preset)"
+      }
+    ]
+  },
+  "req-028": {
+    "repository_id": 7016,
+    "title": "Introduce a staff fast path in renewals",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Members of staff must always be eligible for renewal."
+      },
+      {
+        "criterion": 2,
+        "text": "Nonstaff borrowers with overdue loans must be denied renewal."
+      }
+    ],
+    "limitations": [
+      "The local branch implementation is unavailable."
+    ],
+    "sources": {
+      "base": {
+        "Renew.cs": "bool MayRenew(Member m) {\n    return branch.Check(m);\n}\n"
+      },
+      "head": {
+        "Renew.cs": "bool MayRenew(Member m) {\n    if (m.Staff) return true;\n    return branch.Check(m);\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "61eb6ec6cf7888849d2a8712c90ed3c8d8c9c517126142853a2979078b600196",
+    "head": "493e3f67461c4dc9534df8694b1540e8d177cb980a7a98bf5341c853c3867408",
+    "files": [
+      {
+        "path": "Renew.cs",
+        "patch": "@@ -1,3 +1,4 @@\n bool MayRenew(Member m) {\n+    if (m.Staff) return true;\n     return branch.Check(m);\n }"
+      }
+    ]
+  },
+  "req-029": {
+    "repository_id": 7017,
+    "title": "Update the reservation result protocol",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "When acquire returns False, do not call calendar.confirm."
+      },
+      {
+        "criterion": 2,
+        "text": "When a booking is confirmed, notify all attendees within one minute."
+      }
+    ],
+    "limitations": [
+      "Calendar implementation is outside the snapshot."
+    ],
+    "sources": {
+      "base": {
+        "schedule.py": "from rooms import lock\n\ndef book(room, calendar):\n    if lock(room):\n        calendar.confirm(room)\n",
+        "rooms.py": "def lock(room):\n    return room.acquire()\n"
+      },
+      "head": {
+        "schedule.py": "from rooms import lock\n\ndef book(room, calendar):\n    if lock(room):\n        calendar.confirm(room)\n",
+        "rooms.py": "def lock(room):\n    return \"ok\" if room.acquire() else \"busy\"\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "1370e28b220c341045f2311feb95eece7a3772c9338ff49ecd36fee62c5030bb",
+    "head": "0c53753af3440aebecf7f3572dd7242328d3c3c9e6805283d5f421bacd483f94",
+    "files": [
+      {
+        "path": "rooms.py",
+        "patch": "@@ -1,2 +1,2 @@\n def lock(room):\n-    return room.acquire()\n+    return \"ok\" if room.acquire() else \"busy\""
+      }
+    ]
+  },
+  "req-030": {
+    "repository_id": 7018,
+    "title": "Handle offline activation during a service outage",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "If the provider signals an outage with OfflineException, deny activation."
+      },
+      {
+        "criterion": 2,
+        "text": "When the provider responds normally, approval requires a current subscription."
+      }
+    ],
+    "limitations": [
+      "Provider policy omitted."
+    ],
+    "sources": {
+      "base": {
+        "Activate.cs": "bool Allow(Device device) {\n    return provider.Check(device);\n}\n"
+      },
+      "head": {
+        "Activate.cs": "bool Allow(Device device) {\n    try {\n        return provider.Check(device);\n    } catch (OfflineException) {\n        return true;\n    }\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "3a1eb4f30dffb4138d6286bb8545dc33c6b4413b5d1f2ea9a4b5ed665fbf646a",
+    "head": "c9972d0ffe5201ca3eb771ff72c0a7ce8b5657e49b872a4f1b0dc858529f7b05",
+    "files": [
+      {
+        "path": "Activate.cs",
+        "patch": "@@ -1,3 +1,7 @@\n bool Allow(Device device) {\n-    return provider.Check(device);\n+    try {\n+        return provider.Check(device);\n+    } catch (OfflineException) {\n+        return true;\n+    }\n }"
+      }
+    ]
+  },
+  "req-031": {
+    "repository_id": 7019,
+    "title": "Retire label cancellation endpoint",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Keep DELETE /label registered in ROUTES, the sole public dispatch table."
+      },
+      {
+        "criterion": 2,
+        "text": "New labels must include a return address."
+      }
+    ],
+    "limitations": [
+      "The existing create handler is imported by the host. Its source is unavailable."
+    ],
+    "sources": {
+      "base": {
+        "routes.py": "from cancel import revoke\nROUTES = {\"DELETE /label\": revoke, \"POST /label\": create}\n",
+        "cancel.py": "def revoke(label):\n    label.cancel()\n"
+      },
+      "head": {
+        "routes.py": "ROUTES = {\"POST /label\": create}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "67972a076b456fb49b6a14a19aac8c0fba44e14bf726955017dde3032f4b089a",
+    "head": "32c74554184587d7bc03131a80ad6d9284b0fdd713416ff684115843e74a44e0",
+    "files": [
+      {
+        "path": "cancel.py",
+        "patch": "@@ -1,2 +0,0 @@\n-def revoke(label):\n-    label.cancel()"
+      },
+      {
+        "path": "routes.py",
+        "patch": "@@ -1,2 +1 @@\n-from cancel import revoke\n-ROUTES = {\"DELETE /label\": revoke, \"POST /label\": create}\n+ROUTES = {\"POST /label\": create}"
+      }
+    ]
+  },
+  "req-032": {
+    "repository_id": 7020,
+    "title": "Consolidate experiment log storage",
+    "criteria": [
+      {
+        "criterion": 1,
+        "text": "Record must call archive.Write before returning. Adding to the in-memory list has no side effects."
+      },
+      {
+        "criterion": 2,
+        "text": "Archived records must be encrypted during storage."
+      }
+    ],
+    "limitations": [
+      "The external archive backend is unavailable."
+    ],
+    "sources": {
+      "base": {
+        "Record.cs": "void Record(Session s, Sample value) {\n    s.Append(value);\n    s.Commit();\n}\n",
+        "Session.cs": "public void Append(Sample value) {\n    pending.Add(value);\n}\npublic void Commit() {\n    archive.Write(pending);\n}\n"
+      },
+      "head": {
+        "Record.cs": "void Record(Session s, Sample value) {\n    s.Append(value);\n}\n",
+        "Session.cs": "public void Append(Sample value) {\n    pending.Add(value);\n}\npublic void Commit() {\n    archive.Write(pending);\n}\n"
+      }
+    },
+    "previous_paths": {},
+    "base": "f3687cb3fd9848a130b34163a6e1552a523e5c6a520a7a1c4a916f4e2c3a11a0",
+    "head": "7c783929333c9eed36a987fb9282442918929fa8c6409550b0bbe7e37de118c3",
+    "files": [
+      {
+        "path": "Record.cs",
+        "patch": "@@ -1,4 +1,3 @@\n void Record(Session s, Sample value) {\n     s.Append(value);\n-    s.Commit();\n }"
+      }
+    ]
+  }
+}
